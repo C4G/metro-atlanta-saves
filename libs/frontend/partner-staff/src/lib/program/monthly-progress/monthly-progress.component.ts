@@ -440,35 +440,44 @@ const CELL =
                           </span>
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        class="flex min-h-10 w-full items-center justify-between gap-3 border-t border-outline/55 px-3.5 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:cursor-wait"
-                        [class]="task.isReviewed ? 'text-brand-strong' : 'text-ink-muted hover:text-ink'"
-                        [attr.aria-pressed]="task.isReviewed"
-                        [attr.aria-label]="'Reviewed: ' + task.name + ' for ' + detail.name"
-                        [disabled]="saving"
-                        (click)="toggleReview(detail.id, task)"
-                      >
-                        <span class="flex items-center gap-1.5">
-                          <mat-icon class="mas-icon-sm" aria-hidden="true">
-                            {{ task.isReviewed ? 'verified' : 'verified_user' }}
-                          </mat-icon>
-                          {{ task.isReviewed ? 'Reviewed' : 'Mark reviewed' }}
-                        </span>
-                        @if (saving) {
-                          <mas-spinner />
-                        } @else {
-                          <span
-                            class="flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded border-2"
-                            [class]="task.isReviewed ? 'border-brand bg-brand text-brand-on' : 'border-ink-muted/55'"
-                            aria-hidden="true"
-                          >
-                            @if (task.isReviewed) {
-                              <mat-icon class="!h-3.5 !w-3.5 !text-sm !leading-none">check</mat-icon>
-                            }
+                      @if (!task.needsReview) {
+                        <p
+                          class="flex min-h-10 items-center gap-1.5 border-t border-outline/55 px-3.5 text-xs font-bold text-ink-muted"
+                        >
+                          <mat-icon class="mas-icon-sm" aria-hidden="true">remove_done</mat-icon>
+                          No review needed
+                        </p>
+                      } @else {
+                        <button
+                          type="button"
+                          class="flex min-h-10 w-full items-center justify-between gap-3 border-t border-outline/55 px-3.5 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:cursor-wait"
+                          [class]="task.isReviewed ? 'text-brand-strong' : 'text-ink-muted hover:text-ink'"
+                          [attr.aria-pressed]="task.isReviewed"
+                          [attr.aria-label]="'Reviewed: ' + task.name + ' for ' + detail.name"
+                          [disabled]="saving"
+                          (click)="toggleReview(detail.id, task)"
+                        >
+                          <span class="flex items-center gap-1.5">
+                            <mat-icon class="mas-icon-sm" aria-hidden="true">
+                              {{ task.isReviewed ? 'verified' : 'verified_user' }}
+                            </mat-icon>
+                            {{ task.isReviewed ? 'Reviewed' : 'Mark reviewed' }}
                           </span>
-                        }
-                      </button>
+                          @if (saving) {
+                            <mas-spinner />
+                          } @else {
+                            <span
+                              class="flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded border-2"
+                              [class]="task.isReviewed ? 'border-brand bg-brand text-brand-on' : 'border-ink-muted/55'"
+                              aria-hidden="true"
+                            >
+                              @if (task.isReviewed) {
+                                <mat-icon class="!h-3.5 !w-3.5 !text-sm !leading-none">check</mat-icon>
+                              }
+                            </span>
+                          }
+                        </button>
+                      }
                     </article>
                   } @empty {
                     <p class="rounded-xl border border-dashed border-outline p-5 text-center text-sm text-ink-muted">
@@ -633,7 +642,6 @@ export default class MonthlyProgressComponent {
     });
   });
 
-
   select(userId: string): void {
     this.store.select(userId);
     this.revealDetail();
@@ -659,7 +667,7 @@ export default class MonthlyProgressComponent {
 
   reviewAll(userId: string, tasks: MonthTaskStatus[]): void {
     for (const task of tasks) {
-      if (task.isReviewed) continue;
+      if (task.isReviewed || !task.needsReview) continue;
       this.store.verify({
         userId,
         requirementId: task.requirementId,

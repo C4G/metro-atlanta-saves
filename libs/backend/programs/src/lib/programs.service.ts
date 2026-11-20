@@ -315,7 +315,7 @@ export class ProgramsService {
         },
       });
       if (removed.size) await tx.requirement.deleteMany({ where: { id: { in: [...removed] }, programId } });
-      for (const [id, { month, name, dueAt, educationalContentId, reminderDaysBefore }] of assigned) {
+      for (const [id, { month, name, dueAt, educationalContentId, reminderDaysBefore, requiresReview }] of assigned) {
         if (removed.has(id)) continue;
         await tx.requirement.update({
           where: { id },
@@ -324,6 +324,7 @@ export class ProgramsService {
             updatedAt: new Date(),
             ...(name !== undefined && { name: name.trim() }),
             ...(reminderDaysBefore !== undefined && { reminderDaysBefore }),
+            ...(requiresReview !== undefined && { requiresReview }),
             ...(dueAt !== undefined && { dueAt, ...(dueAt === null && { reminderDaysBefore: null }) }),
             ...(educationalContentId !== undefined && { educationalContentId }),
           },
@@ -340,6 +341,7 @@ export class ProgramsService {
               dueAt: task.dueAt ?? null,
               educationalContentId: task.educationalContentId ?? null,
               reminderDaysBefore: task.reminderDaysBefore ?? null,
+              requiresReview: task.requiresReview ?? true,
             },
             select: {
               id: true,
@@ -348,6 +350,7 @@ export class ProgramsService {
               month: true,
               educationalContentId: true,
               reminderDaysBefore: true,
+              requiresReview: true,
             },
           }),
         );

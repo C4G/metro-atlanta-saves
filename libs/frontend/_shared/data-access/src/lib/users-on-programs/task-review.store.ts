@@ -22,6 +22,7 @@ export type MonthTaskStatus = {
   completion: TaskReviewCompletion | null;
   isComplete: boolean;
   isReviewed: boolean;
+  needsReview: boolean;
   isLegacy: boolean;
   isStaffCompleted: boolean;
 };
@@ -51,6 +52,7 @@ export type PlanAssignment = {
   dueAt?: string | null;
   educationalContentId?: string | null;
   reminderDaysBefore?: number | null;
+  requiresReview?: boolean;
 };
 
 export type NewPlanTask = {
@@ -59,6 +61,7 @@ export type NewPlanTask = {
   dueAt: string | null;
   educationalContentId: string | null;
   reminderDaysBefore: number | null;
+  requiresReview: boolean;
 };
 
 export type MonthlyPlanSubmission = {
@@ -161,6 +164,7 @@ export const TaskReviewStore = signalStore(
                   completion,
                   isComplete: !!completion || isLegacy,
                   isReviewed: !!completion?.verifiedAt,
+                  needsReview: requirement.requiresReview,
                   isLegacy,
                   isStaffCompleted: !!completion?.completedById && completion.completedById !== participant.id,
                 };
@@ -172,7 +176,7 @@ export const TaskReviewStore = signalStore(
                 month: number,
                 tasks,
                 completeCount: tasks.filter((task) => task.isComplete).length,
-                awaitingReview: tasks.filter((task) => task.completion && !task.isReviewed).length,
+                awaitingReview: tasks.filter((task) => task.completion && task.needsReview && !task.isReviewed).length,
                 checkpoint: entries[0] ?? null,
                 documents: entries.flatMap((entry) => entry.images),
                 isUpcoming: number > currentMonth(),
@@ -266,8 +270,8 @@ export const TaskReviewStore = signalStore(
               isFinished,
               status,
               statusLabel: statusLabel(status, cell.awaitingReview),
-              reviewedCount: cell.tasks.filter((task) => task.isReviewed).length,
-              unreviewedCount: cell.tasks.filter((task) => !task.isReviewed).length,
+              reviewedCount: cell.tasks.filter((task) => task.needsReview && task.isReviewed).length,
+              unreviewedCount: cell.tasks.filter((task) => task.needsReview && !task.isReviewed).length,
               percentComplete: cell.tasks.length ? Math.round((cell.completeCount / cell.tasks.length) * 100) : 0,
             },
           ];
@@ -560,6 +564,7 @@ export const TaskReviewStore = signalStore(
                                       : edit.reminderDaysBefore === undefined
                                         ? requirement.reminderDaysBefore
                                         : edit.reminderDaysBefore,
+                                  requiresReview: edit.requiresReview ?? requirement.requiresReview,
                                 }
                               : requirement;
                           }),

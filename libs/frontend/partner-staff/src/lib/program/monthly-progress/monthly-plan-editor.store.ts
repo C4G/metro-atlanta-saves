@@ -21,6 +21,7 @@ export type DraftTask = {
   due: string;
   educationalContentId: string | null;
   reminder: number | null;
+  requiresReview: boolean;
 };
 
 export type TaskForm = {
@@ -29,6 +30,7 @@ export type TaskForm = {
   due: string;
   educationalContentId: string | null;
   reminder: number | null;
+  requiresReview: boolean;
   saveToFrequent: boolean;
   pickingContent: boolean;
   contentQuery: string;
@@ -62,6 +64,7 @@ const emptyForm: TaskForm = {
   due: '',
   educationalContentId: null,
   reminder: null,
+  requiresReview: true,
   saveToFrequent: false,
   pickingContent: false,
   contentQuery: '',
@@ -152,7 +155,14 @@ export const MonthlyPlanEditorStore = signalStore(
               const isStarred = frequent.savedNames().has(taskKey(task.name));
               return {
                 ...task,
-                meta: [due, task.due && reminderLabel(task.reminder), attached?.title].filter(Boolean).join(' · '),
+                meta: [
+                  due,
+                  task.due && reminderLabel(task.reminder),
+                  !task.requiresReview && 'No review',
+                  attached?.title,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
                 isStarred,
                 isEditing: form()?.key === task.key,
                 starLabel: isStarred
@@ -216,6 +226,7 @@ export const MonthlyPlanEditorStore = signalStore(
                 ...(task.name.trim() !== was.name && { name: task.name.trim() }),
                 ...(task.due !== was.due && { dueAt: toDueAt(task.due) }),
                 ...(task.reminder !== was.reminder && { reminderDaysBefore: task.reminder }),
+                ...(task.requiresReview !== was.requiresReview && { requiresReview: task.requiresReview }),
                 ...(task.educationalContentId !== was.educationalContentId && {
                   educationalContentId: task.educationalContentId,
                 }),
@@ -232,6 +243,7 @@ export const MonthlyPlanEditorStore = signalStore(
                     dueAt: toDueAt(task.due),
                     educationalContentId: task.educationalContentId,
                     reminderDaysBefore: task.due ? task.reminder : null,
+                    requiresReview: task.requiresReview,
                   },
                 ],
           );
@@ -289,6 +301,7 @@ export const MonthlyPlanEditorStore = signalStore(
               due: task.due,
               educationalContentId: task.educationalContentId,
               reminder: task.reminder,
+              requiresReview: task.requiresReview,
             },
           });
         }
@@ -308,20 +321,34 @@ export const MonthlyPlanEditorStore = signalStore(
           patchState(store, {
             tasks: [
               ...store.tasks(),
-              { key, id: null, name, month, due: form.due, educationalContentId: form.educationalContentId, reminder },
+              {
+                key,
+                id: null,
+                name,
+                month,
+                due: form.due,
+                educationalContentId: form.educationalContentId,
+                reminder,
+                requiresReview: form.requiresReview,
+              },
             ],
             nextKey: store.nextKey() + 1,
             form: null,
           });
         } else {
           patchState(store, {
-            tasks: store
-              .tasks()
-              .map((task) =>
-                task.key === form.key
-                  ? { ...task, name, due: form.due, educationalContentId: form.educationalContentId, reminder }
-                  : task,
-              ),
+            tasks: store.tasks().map((task) =>
+              task.key === form.key
+                ? {
+                    ...task,
+                    name,
+                    due: form.due,
+                    educationalContentId: form.educationalContentId,
+                    reminder,
+                    requiresReview: form.requiresReview,
+                  }
+                : task,
+            ),
             form: null,
           });
         }
@@ -365,6 +392,7 @@ export const MonthlyPlanEditorStore = signalStore(
               due: '',
               educationalContentId: saved.educationalContentId,
               reminder: null,
+              requiresReview: true,
             },
           ],
           nextKey: store.nextKey() + 1,

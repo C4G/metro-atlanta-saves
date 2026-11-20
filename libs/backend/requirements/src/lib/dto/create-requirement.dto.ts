@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min } from 'class-validator';
 
 export class CreateRequirementDto {
   @IsString()
@@ -39,6 +39,15 @@ export class CreateRequirementDto {
     description: 'Send one email reminder one or seven calendar days before the shared due timestamp',
   })
   reminderDaysBefore?: number | null;
+
+  @IsBoolean()
+  @IsOptional()
+  @ApiPropertyOptional({
+    type: Boolean,
+    default: true,
+    description: 'Whether staff review the task in Tasks review after it is marked done',
+  })
+  requiresReview?: boolean;
 
   @IsInt()
   @Min(1)
