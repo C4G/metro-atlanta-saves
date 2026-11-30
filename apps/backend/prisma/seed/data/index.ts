@@ -5,6 +5,7 @@ export * from './cohorts';
 export * from './contents-on-categories';
 export * from './description';
 export * from './discussion-tags';
+export * from './discussion-board';
 export * from './educational-category';
 export * from './educational-content';
 export * from './first-partner';

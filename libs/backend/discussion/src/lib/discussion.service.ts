@@ -18,6 +18,7 @@ import { UserFull } from '@mas/models';
 import { CommentVoteType, Prisma } from '@mas/prisma-client';
 import { v4 } from 'uuid';
 import * as webpush from 'web-push';
+import { DiscussionBoardService } from './discussion-board.service';
 
 type DiscussionRow = {
   postId: string;
@@ -86,6 +87,7 @@ export class DiscussionService {
     private prismaService: PrismaService,
     private mailService: MailService,
     private configService: ConfigService,
+    private discussionBoardService: DiscussionBoardService,
   ) {
     const publicKey = this.configService.get<string>('VAPID_PUBLIC_KEY');
     const privateKey = this.configService.get<string>('VAPID_PRIVATE_KEY');
@@ -162,13 +164,29 @@ export class DiscussionService {
     return post;
   }
 
+  async getPostForUser(id: string, user: UserFull): Promise<DiscussionPost> {
+    const post = await this.prismaService.discussionPost.findUnique({
+      where: { id },
+      select: { boardId: true },
+    });
+    if (!post) throw new NotFoundException(['Discussion post not found']);
+    if (post.boardId && !(await this.discussionBoardService.canAccessBoard(user.id, post.boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
+    }
+    return this.findOne(id);
+  }
+
   async createComment(user: UserFull, postId: string, dto: CreateDiscussionCommentDto) {
-    const postFound = await this.prismaService.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      SELECT "id" FROM "discussionPosts" WHERE "id" = ${postId} LIMIT 1
+    const postFound = await this.prismaService.$queryRaw<Array<{ id: string; boardId: string | null }>>(Prisma.sql`
+      SELECT "id", "boardId" FROM "discussionPosts" WHERE "id" = ${postId} LIMIT 1
     `);
 
     if (!postFound.length) {
       throw new NotFoundException(['Discussion post not found']);
+    }
+
+    if (postFound[0].boardId && !(await this.discussionBoardService.canAccessBoard(user.id, postFound[0].boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
     }
 
     if (dto.parentCommentId) {
@@ -242,6 +260,10 @@ export class DiscussionService {
     `);
     if (!post.length) throw new NotFoundException(['Discussion post not found']);
 
+    if (post[0].boardId && !(await this.discussionBoardService.canAccessBoard(user.id, post[0].boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
+    }
+
     const isAuthor = post[0].authorId === user.id;
     const isGlobalAdmin = user.role === 'Administrator' || user.role === 'Partner_Staff';
 
@@ -279,14 +301,21 @@ export class DiscussionService {
   }
 
   async updateComment(postId: string, commentId: string, user: UserFull, dto: UpdateDiscussionCommentDto) {
-    const comment = await this.prismaService.$queryRaw<Array<{ id: string; authorId: string }>>(Prisma.sql`
-      SELECT "id", "authorId" FROM "discussionComments"
-      WHERE "id" = ${commentId} AND "postId" = ${postId}
+    const comment = await this.prismaService.$queryRaw<
+      Array<{ id: string; authorId: string; boardId: string | null }>
+    >(Prisma.sql`
+      SELECT c."id", c."authorId", p."boardId" FROM "discussionComments" c
+      JOIN "discussionPosts" p ON p."id" = c."postId"
+      WHERE c."id" = ${commentId} AND c."postId" = ${postId}
     `);
     if (!comment.length) throw new NotFoundException(['Comment not found']);
 
+    if (comment[0].boardId && !(await this.discussionBoardService.canAccessBoard(user.id, comment[0].boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
+    }
+
     const isAuthor = comment[0].authorId === user.id;
-    const isAdmin = user.role === 'Administrator';
+    const isAdmin = user.role === 'Administrator' || user.role === 'Partner_Staff';
     if (!isAuthor && !isAdmin) throw new ForbiddenException('You are not allowed to edit this comment');
 
     const updated = await this.prismaService.$queryRaw<Array<{ id: string; body: string }>>(Prisma.sql`
@@ -310,6 +339,10 @@ export class DiscussionService {
 
       if (!post.length) {
         throw new NotFoundException(['Discussion post not found']);
+      }
+
+      if (post[0].boardId && !(await this.discussionBoardService.canAccessBoard(user.id, post[0].boardId))) {
+        throw new ForbiddenException('You do not have access to this board');
       }
 
       const isAuthor = post[0].authorId === user.id;
@@ -351,6 +384,13 @@ export class DiscussionService {
 
       if (!comment.length) {
         throw new NotFoundException(['Discussion comment not found']);
+      }
+
+      const post = await this.prismaService.$queryRaw<Array<{ boardId: string | null }>>(Prisma.sql`
+        SELECT "boardId" FROM "discussionPosts" WHERE "id" = ${postId} LIMIT 1
+      `);
+      if (post[0]?.boardId && !(await this.discussionBoardService.canAccessBoard(user.id, post[0].boardId))) {
+        throw new ForbiddenException('You do not have access to this board');
       }
 
       const isAuthor = comment[0].authorId === user.id;
@@ -397,6 +437,10 @@ export class DiscussionService {
 
       if (!post.length) {
         throw new NotFoundException(['Discussion post not found']);
+      }
+
+      if (!(await this.discussionBoardService.canAccessBoard(user.id, post[0].boardId))) {
+        throw new ForbiddenException('You do not have access to this board');
       }
 
       const isGlobalAdmin = user.role === 'Administrator' || user.role === 'Partner_Staff';
@@ -713,25 +757,15 @@ export class DiscussionService {
     }
 
     const isMember = await this.prismaService.discussionBoardMember.findUnique({
-      where: {
-        boardId_userId: {
-          boardId,
-          userId: user.id,
-        },
-      },
+      where: { boardId_userId: { boardId, userId: user.id } },
     });
+    const isGlobalStaff = user.role === 'Administrator' || user.role === 'Partner_Staff';
 
-    if (!isMember && board.createdById !== user.id && user.role !== 'Administrator') {
+    if (!isMember && board.createdById !== user.id && !isGlobalStaff) {
       throw new ForbiddenException('You do not have access to this board');
     }
 
-    if (
-      dto.isAnnouncement &&
-      user.role !== 'Administrator' &&
-      user.role !== 'Partner_Staff' &&
-      !isMember?.isAdmin &&
-      board.createdById !== user.id
-    ) {
+    if (dto.isAnnouncement && !isGlobalStaff && !isMember?.isAdmin && board.createdById !== user.id) {
       throw new ForbiddenException('Only administrators or board admins can create announcements');
     }
 
@@ -795,7 +829,7 @@ export class DiscussionService {
     }
   }
 
-  async getPostsForBoard(boardId: string): Promise<DiscussionPost[]> {
+  async getPostsForBoard(boardId: string, userId: string): Promise<DiscussionPost[]> {
     const board = await this.prismaService.discussionBoard.findUnique({
       where: { id: boardId },
     });
@@ -804,8 +838,12 @@ export class DiscussionService {
       throw new NotFoundException('Discussion board not found');
     }
 
+    if (!(await this.discussionBoardService.canAccessBoard(userId, boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
+    }
+
     const rows = await this.prismaService.$queryRaw<DiscussionRow[]>(Prisma.sql`
-      SELECT DISTINCT
+      SELECT
         "p"."id" as "postId",
         "p"."title" as "postTitle",
         "p"."body" as "postBody",
@@ -847,6 +885,7 @@ export class DiscussionService {
   async createTagForBoard(
     boardId: string,
     dto: CreateDiscussionTagDto,
+    userId: string,
   ): Promise<{ id: string; name: string; color: string }> {
     const board = await this.prismaService.discussionBoard.findUnique({
       where: { id: boardId },
@@ -854,6 +893,10 @@ export class DiscussionService {
 
     if (!board) {
       throw new NotFoundException('Discussion board not found');
+    }
+
+    if (!(await this.discussionBoardService.canManageBoard(userId, boardId))) {
+      throw new ForbiddenException('Only the board creator, board admins, or global staff can manage tags');
     }
 
     try {
@@ -876,13 +919,17 @@ export class DiscussionService {
     }
   }
 
-  async getTagsForBoard(boardId: string): Promise<Array<{ id: string; name: string; color: string }>> {
+  async getTagsForBoard(boardId: string, userId?: string): Promise<Array<{ id: string; name: string; color: string }>> {
     const board = await this.prismaService.discussionBoard.findUnique({
       where: { id: boardId },
     });
 
     if (!board) {
       throw new NotFoundException('Discussion board not found');
+    }
+
+    if (userId && !(await this.discussionBoardService.canAccessBoard(userId, boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
     }
 
     return await this.prismaService.discussionTag.findMany({
@@ -895,7 +942,7 @@ export class DiscussionService {
     });
   }
 
-  async deleteTagForBoard(boardId: string, tagId: string): Promise<void> {
+  async deleteTagForBoard(boardId: string, tagId: string, userId: string): Promise<void> {
     const tag = await this.prismaService.discussionTag.findUnique({
       where: { id: tagId },
     });
@@ -904,12 +951,19 @@ export class DiscussionService {
       throw new NotFoundException('Tag not found in this board');
     }
 
+    if (!(await this.discussionBoardService.canManageBoard(userId, boardId))) {
+      throw new ForbiddenException('Only the board creator, board admins, or global staff can manage tags');
+    }
+
     await this.prismaService.discussionTag.delete({
       where: { id: tagId },
     });
   }
 
   async getUserVotesForBoard(userId: string, boardId: string): Promise<Record<string, 'UP' | 'DOWN'>> {
+    if (!(await this.discussionBoardService.canAccessBoard(userId, boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
+    }
     const votes = await this.prismaService.$queryRaw<Array<{ commentId: string; type: string }>>(Prisma.sql`
       SELECT dcv."commentId", dcv."type"::text
       FROM "discussionCommentVotes" dcv
@@ -941,6 +995,14 @@ export class DiscussionService {
 
     if (!comment) {
       throw new NotFoundException(['Comment not found']);
+    }
+
+    const post = await this.prismaService.discussionPost.findUnique({
+      where: { id: postId },
+      select: { boardId: true },
+    });
+    if (post?.boardId && !(await this.discussionBoardService.canAccessBoard(user.id, post.boardId))) {
+      throw new ForbiddenException('You do not have access to this board');
     }
 
     const existing = await this.prismaService.discussionCommentVote.findUnique({

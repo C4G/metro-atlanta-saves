@@ -1,6 +1,6 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Request, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { ManagedSessionGuard } from '@mas/backend-shared';
+import { AuthenticatedRequest, ManagedSessionGuard } from '@mas/backend-shared';
 import { DiscussionBoardService } from './discussion-board.service';
 import { DiscussionService } from './discussion.service';
 import { CreateDiscussionBoardDto } from './dto/create-discussion-board.dto';
@@ -8,6 +8,7 @@ import { UpdateDiscussionBoardDto } from './dto/update-discussion-board.dto';
 import { AddBoardMemberDto } from './dto/add-board-member.dto';
 import { CreateDiscussionPostDto } from './dto/create-discussion-post.dto';
 import { CreateDiscussionCommentDto } from './dto/create-discussion-comment.dto';
+import { CreateDiscussionTagDto } from './dto/create-discussion-tag.dto';
 
 @ApiTags('Discussion Boards')
 @ApiBearerAuth()
@@ -28,34 +29,21 @@ export class DiscussionBoardController {
     status: 201,
     description: 'Discussion board created successfully',
   })
-  async createBoard(@Request() req: any, @Body() dto: CreateDiscussionBoardDto) {
+  async createBoard(@Req() req: AuthenticatedRequest, @Body() dto: CreateDiscussionBoardDto) {
     return this.boardService.createBoard(req.user.id, dto);
   }
 
   @Get()
   @ApiOperation({
-    summary: 'Get all discussion boards accessible to the current user',
-    description: 'Returns boards where user is a member or creator',
+    summary: 'Get discussion boards visible to the current user',
+    description: 'Global staff receive all boards; other users receive boards where they are a member or creator',
   })
   @ApiResponse({
     status: 200,
-    description: 'List of accessible discussion boards',
+    description: 'List of discussion boards visible to the current user',
   })
-  async getUserBoards(@Request() req: any) {
+  async getUserBoards(@Req() req: AuthenticatedRequest) {
     return this.boardService.getUserBoards(req.user.id);
-  }
-
-  @Get('admin/all')
-  @ApiOperation({
-    summary: 'Get all discussion boards (admin only)',
-    description: 'Returns all boards in the system',
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'List of all discussion boards',
-  })
-  async getAllBoards(@Request() req: any) {
-    return this.boardService.getAllBoards(req.user.id);
   }
 
   @Get(':id')
@@ -66,7 +54,7 @@ export class DiscussionBoardController {
     status: 200,
     description: 'Discussion board details',
   })
-  async getBoardById(@Request() req: any, @Param('id') boardId: string) {
+  async getBoardById(@Req() req: AuthenticatedRequest, @Param('id') boardId: string) {
     return this.boardService.getBoardById(req.user.id, boardId);
   }
 
@@ -79,7 +67,11 @@ export class DiscussionBoardController {
     status: 200,
     description: 'Discussion board updated successfully',
   })
-  async updateBoard(@Request() req: any, @Param('id') boardId: string, @Body() dto: UpdateDiscussionBoardDto) {
+  async updateBoard(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') boardId: string,
+    @Body() dto: UpdateDiscussionBoardDto,
+  ) {
     return this.boardService.updateBoard(req.user.id, boardId, dto);
   }
 
@@ -92,7 +84,7 @@ export class DiscussionBoardController {
     status: 200,
     description: 'Discussion board deleted successfully',
   })
-  async deleteBoard(@Request() req: any, @Param('id') boardId: string) {
+  async deleteBoard(@Req() req: AuthenticatedRequest, @Param('id') boardId: string) {
     await this.boardService.deleteBoard(req.user.id, boardId);
     return { message: 'Discussion board deleted successfully' };
   }
@@ -106,7 +98,7 @@ export class DiscussionBoardController {
     status: 201,
     description: 'Member added successfully',
   })
-  async addMember(@Request() req: any, @Param('id') boardId: string, @Body() dto: AddBoardMemberDto) {
+  async addMember(@Req() req: AuthenticatedRequest, @Param('id') boardId: string, @Body() dto: AddBoardMemberDto) {
     await this.boardService.addMember(req.user.id, boardId, dto.userId);
     return { message: 'Member added successfully' };
   }
@@ -120,7 +112,7 @@ export class DiscussionBoardController {
     status: 200,
     description: 'Member removed successfully',
   })
-  async removeMember(@Request() req: any, @Param('id') boardId: string, @Param('userId') userId: string) {
+  async removeMember(@Req() req: AuthenticatedRequest, @Param('id') boardId: string, @Param('userId') userId: string) {
     await this.boardService.removeMember(req.user.id, boardId, userId);
     return { message: 'Member removed successfully' };
   }
@@ -135,7 +127,7 @@ export class DiscussionBoardController {
     description: 'Member admin status updated',
   })
   async toggleMemberAdmin(
-    @Request() req: any,
+    @Req() req: AuthenticatedRequest,
     @Param('id') boardId: string,
     @Param('userId') userId: string,
     @Body() body: { isAdmin: boolean },
@@ -152,7 +144,7 @@ export class DiscussionBoardController {
     status: 200,
     description: 'List of board members',
   })
-  async getBoardMembers(@Request() req: any, @Param('id') boardId: string) {
+  async getBoardMembers(@Req() req: AuthenticatedRequest, @Param('id') boardId: string) {
     return this.boardService.getBoardMembers(req.user.id, boardId);
   }
 
@@ -161,7 +153,7 @@ export class DiscussionBoardController {
     summary: 'Search users to add to a board (board admin or global staff)',
   })
   @ApiResponse({ status: 200, description: 'List of matching users' })
-  async searchUsersForBoard(@Request() req: any, @Param('id') boardId: string, @Query('q') query: string) {
+  async searchUsersForBoard(@Req() req: AuthenticatedRequest, @Param('id') boardId: string, @Query('q') query: string) {
     return this.boardService.searchUsersForBoard(req.user.id, boardId, query ?? '');
   }
 
@@ -173,7 +165,11 @@ export class DiscussionBoardController {
     status: 201,
     description: 'Post created successfully',
   })
-  async createPostForBoard(@Request() req: any, @Param('id') boardId: string, @Body() dto: CreateDiscussionPostDto) {
+  async createPostForBoard(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') boardId: string,
+    @Body() dto: CreateDiscussionPostDto,
+  ) {
     return this.discussionService.createPostForBoard(req.user, boardId, dto);
   }
 
@@ -185,8 +181,8 @@ export class DiscussionBoardController {
     status: 200,
     description: 'List of board posts',
   })
-  async getPostsForBoard(@Param('id') boardId: string) {
-    return this.discussionService.getPostsForBoard(boardId);
+  async getPostsForBoard(@Req() req: AuthenticatedRequest, @Param('id') boardId: string) {
+    return this.discussionService.getPostsForBoard(boardId, req.user.id);
   }
 
   @Post(':id/posts/:postId/comments')
@@ -198,7 +194,7 @@ export class DiscussionBoardController {
     description: 'Comment created successfully',
   })
   async createCommentForBoardPost(
-    @Request() req: any,
+    @Req() req: AuthenticatedRequest,
     @Param('id') boardId: string,
     @Param('postId') postId: string,
     @Body() dto: CreateDiscussionCommentDto,
@@ -215,7 +211,7 @@ export class DiscussionBoardController {
     description: 'Comment deleted successfully',
   })
   async removeCommentFromBoard(
-    @Request() req: any,
+    @Req() req: AuthenticatedRequest,
     @Param('id') boardId: string,
     @Param('postId') postId: string,
     @Param('commentId') commentId: string,
@@ -231,15 +227,19 @@ export class DiscussionBoardController {
     status: 201,
     description: 'Tag created successfully',
   })
-  async createTagForBoard(@Param('id') boardId: string, @Body() dto: any) {
-    return this.discussionService.createTagForBoard(boardId, dto);
+  async createTagForBoard(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') boardId: string,
+    @Body() dto: CreateDiscussionTagDto,
+  ) {
+    return this.discussionService.createTagForBoard(boardId, dto, req.user.id);
   }
 
   @Get(':id/my-votes')
   @ApiOperation({
     summary: "Get current user's comment votes for all posts in a board",
   })
-  async getMyVotesForBoard(@Request() req: any, @Param('id') boardId: string) {
+  async getMyVotesForBoard(@Req() req: AuthenticatedRequest, @Param('id') boardId: string) {
     return this.discussionService.getUserVotesForBoard(req.user.id, boardId);
   }
 
@@ -251,8 +251,8 @@ export class DiscussionBoardController {
     status: 200,
     description: 'List of board tags',
   })
-  async getTagsForBoard(@Param('id') boardId: string) {
-    return this.discussionService.getTagsForBoard(boardId);
+  async getTagsForBoard(@Req() req: AuthenticatedRequest, @Param('id') boardId: string) {
+    return this.discussionService.getTagsForBoard(boardId, req.user.id);
   }
 
   @Delete(':id/tags/:tagId')
@@ -263,8 +263,12 @@ export class DiscussionBoardController {
     status: 200,
     description: 'Tag deleted successfully',
   })
-  async deleteTagForBoard(@Param('id') boardId: string, @Param('tagId') tagId: string) {
-    return this.discussionService.deleteTagForBoard(boardId, tagId);
+  async deleteTagForBoard(
+    @Req() req: AuthenticatedRequest,
+    @Param('id') boardId: string,
+    @Param('tagId') tagId: string,
+  ) {
+    return this.discussionService.deleteTagForBoard(boardId, tagId, req.user.id);
   }
 
   @Get('push/vapid-public-key')
@@ -275,14 +279,17 @@ export class DiscussionBoardController {
 
   @Post('push/subscribe')
   @ApiOperation({ summary: 'Save a push subscription for the current user' })
-  async subscribePush(@Request() req: any, @Body() body: { endpoint: string; keys: { p256dh: string; auth: string } }) {
+  async subscribePush(
+    @Req() req: AuthenticatedRequest,
+    @Body() body: { endpoint: string; keys: { p256dh: string; auth: string } },
+  ) {
     await this.discussionService.savePushSubscription(req.user.id, body.endpoint, body.keys.p256dh, body.keys.auth);
     return { ok: true };
   }
 
   @Post('push/unsubscribe')
   @ApiOperation({ summary: 'Remove a push subscription for the current user' })
-  async unsubscribePush(@Request() req: any, @Body() body: { endpoint: string }) {
+  async unsubscribePush(@Req() req: AuthenticatedRequest, @Body() body: { endpoint: string }) {
     await this.discussionService.deletePushSubscription(req.user.id, body.endpoint);
     return { ok: true };
   }

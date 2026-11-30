@@ -1,3 +1,3 @@
-import { UserFull } from '@mas/models';
+import type { AuthenticatedRequest } from './authenticated-request';
 
-export const isUserAdmin = (req: Request & { user: UserFull }) => req.user.role === 'Administrator';
+export const isUserAdmin = (req: AuthenticatedRequest) => req.user.role === 'Administrator';
