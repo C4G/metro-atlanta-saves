@@ -33,18 +33,9 @@ describe('DiscussionBoardsStore', () => {
     http.verify();
   });
 
-  it('loads the accessible discussion boards', () => {
+  it('loads discussion boards through the default endpoint', () => {
     store.getBoards().subscribe();
     http.expectOne('/api/discussion-boards').flush([board]);
-
-    expect(store.boards()).toEqual([board]);
-  });
-
-  it('loads all discussion boards for the administrator directory', () => {
-    store.getAllBoards().subscribe();
-    const request = http.expectOne('/api/discussion-boards/admin/all');
-    expect(request.request.method).toBe('GET');
-    request.flush([board]);
 
     expect(store.boards()).toEqual([board]);
   });

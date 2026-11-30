@@ -26,9 +26,15 @@ import { CreateDiscussionCommentDto } from './dto/create-discussion-comment.dto'
 import { CreateDiscussionTagDto } from './dto/create-discussion-tag.dto';
 import { UpdateDiscussionPostDto } from './dto/update-discussion-post.dto';
 import { UpdateDiscussionCommentDto } from './dto/update-discussion-comment.dto';
-import { DISCUSSION_IMAGES_DIR, ManagedSessionGuard, privateDir, RoleGuard, Roles } from '@mas/backend-shared';
+import {
+  AuthenticatedRequest,
+  DISCUSSION_IMAGES_DIR,
+  ManagedSessionGuard,
+  privateDir,
+  RoleGuard,
+  Roles,
+} from '@mas/backend-shared';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { UserFull } from '@mas/models';
 import { DiscussionBoardService } from './discussion-board.service';
 
 const BOARD_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
@@ -73,7 +79,7 @@ export class DiscussionController {
     }),
   )
   async uploadImage(
-    @Req() req: Request & { user: UserFull },
+    @Req() req: AuthenticatedRequest,
     @Query('boardId') boardId: string,
     @UploadedFile() file: Express.Multer.File,
   ) {
@@ -92,7 +98,7 @@ export class DiscussionController {
   @Get('images/:boardId/:filename')
   @UseGuards(ManagedSessionGuard)
   async serveBoardImage(
-    @Req() req: Request & { user: UserFull },
+    @Req() req: AuthenticatedRequest,
     @Param('boardId') boardId: string,
     @Param('filename') filename: string,
     @Res() res: Response,
@@ -114,24 +120,28 @@ export class DiscussionController {
 
   @Post()
   @UseGuards(ManagedSessionGuard)
-  create(@Req() req: Request & { user: UserFull }, @Body() dto: CreateDiscussionPostDto) {
+  create(@Req() req: AuthenticatedRequest, @Body() dto: CreateDiscussionPostDto) {
     return this.discussionService.createPost(req.user, dto);
   }
 
   @Get()
-  findAll(@Query('boardId') boardId?: string) {
-    return this.discussionService.findAll(boardId);
+  @UseGuards(ManagedSessionGuard)
+  async findAll(@Req() req: AuthenticatedRequest, @Query('boardId') boardId?: string) {
+    if (boardId) return this.discussionService.getPostsForBoard(boardId, req.user.id);
+    await this.discussionBoardService.getAllBoards(req.user.id);
+    return this.discussionService.findAll();
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.discussionService.findOne(id);
+  @UseGuards(ManagedSessionGuard)
+  findOne(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
+    return this.discussionService.getPostForUser(id, req.user);
   }
 
   @Post(':id/comments')
   @UseGuards(ManagedSessionGuard)
   createComment(
-    @Req() req: Request & { user: UserFull },
+    @Req() req: AuthenticatedRequest,
     @Param('id') postId: string,
     @Body() dto: CreateDiscussionCommentDto,
   ) {
@@ -141,7 +151,7 @@ export class DiscussionController {
   @Delete(':postId/comments/:commentId')
   @UseGuards(ManagedSessionGuard)
   removeComment(
-    @Req() req: Request & { user: UserFull },
+    @Req() req: AuthenticatedRequest,
     @Param('postId') postId: string,
     @Param('commentId') commentId: string,
   ) {
@@ -151,7 +161,7 @@ export class DiscussionController {
   @Post(':postId/comments/:commentId/vote')
   @UseGuards(ManagedSessionGuard)
   voteComment(
-    @Req() req: Request & { user: UserFull },
+    @Req() req: AuthenticatedRequest,
     @Param('postId') postId: string,
     @Param('commentId') commentId: string,
     @Body() dto: { type: 'UP' | 'DOWN' },
@@ -161,20 +171,20 @@ export class DiscussionController {
 
   @Delete(':id')
   @UseGuards(ManagedSessionGuard)
-  remove(@Req() req: Request & { user: UserFull }, @Param('id') id: string) {
+  remove(@Req() req: AuthenticatedRequest, @Param('id') id: string) {
     return this.discussionService.removePost(id, req.user);
   }
 
   @Patch(':id')
   @UseGuards(ManagedSessionGuard)
-  updatePost(@Req() req: Request & { user: UserFull }, @Param('id') id: string, @Body() dto: UpdateDiscussionPostDto) {
+  updatePost(@Req() req: AuthenticatedRequest, @Param('id') id: string, @Body() dto: UpdateDiscussionPostDto) {
     return this.discussionService.updatePost(id, req.user, dto);
   }
 
   @Patch(':postId/comments/:commentId')
   @UseGuards(ManagedSessionGuard)
   updateComment(
-    @Req() req: Request & { user: UserFull },
+    @Req() req: AuthenticatedRequest,
     @Param('postId') postId: string,
     @Param('commentId') commentId: string,
     @Body() dto: UpdateDiscussionCommentDto,
@@ -184,23 +194,27 @@ export class DiscussionController {
 
   @Patch(':id/pin')
   @UseGuards(ManagedSessionGuard)
-  togglePin(@Param('id') id: string, @Req() req: any) {
+  togglePin(@Param('id') id: string, @Req() req: AuthenticatedRequest) {
     return this.discussionService.togglePin(id, req.user);
   }
 
   @Get('tags')
-  getTags(@Query('boardId') boardId?: string) {
+  @UseGuards(ManagedSessionGuard)
+  async getTags(@Req() req: AuthenticatedRequest, @Query('boardId') boardId?: string) {
     if (boardId) {
-      return this.discussionService.getTagsForBoard(boardId);
+      return this.discussionService.getTagsForBoard(boardId, req.user.id);
     }
+    await this.discussionBoardService.getAllBoards(req.user.id);
     return this.discussionService.getAllTags();
   }
 
   @Get('tags/all')
-  getAllTags(@Query('boardId') boardId?: string) {
+  @UseGuards(ManagedSessionGuard)
+  async getAllTags(@Req() req: AuthenticatedRequest, @Query('boardId') boardId?: string) {
     if (boardId) {
-      return this.discussionService.getTagsForBoard(boardId);
+      return this.discussionService.getTagsForBoard(boardId, req.user.id);
     }
+    await this.discussionBoardService.getAllBoards(req.user.id);
     return this.discussionService.getAllTags();
   }
 
