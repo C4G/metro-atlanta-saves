@@ -1,0 +1,116 @@
+openspec/changes/archive/2026-11-30-admin-discussion-board-access/specs/discussion-boards/spec.md
+  s_716aa1d14de82a::t_f1ef4e26f58e83 1-39
+libs/backend/checkpoints/src/lib/checkpoints.controller.ts
+  s_716aa1d14de82a::t_0c6bee251c60b5 18
+  s_716aa1d14de82a::t_e604d6472e2f5d 37,43,53,61,92,106,122,136,152,167,189
+openspec/changes/archive/2026-11-30-admin-discussion-board-access/tasks.md
+  s_716aa1d14de82a::t_f1ef4e26f58e83 1-14
+libs/backend/shared/src/lib/util/guard/managed-session.guard.ts
+  s_716aa1d14de82a::t_fa062cef8ebae0 6,8
+libs/frontend/_shared/data-access/src/lib/discussion-boards/discussion-boards.store.spec.ts
+  s_716aa1d14de82a::t_cd04146f35257d 36
+libs/backend/users/src/lib/users.controller.ts
+  s_716aa1d14de82a::t_0c6bee251c60b5 2
+  s_716aa1d14de82a::t_e604d6472e2f5d 18,24,47
+libs/backend/requirements/src/lib/requirements.controller.ts
+  s_716aa1d14de82a::t_0c6bee251c60b5 16
+  s_716aa1d14de82a::t_e604d6472e2f5d 33,51,60,71,84
+libs/backend/shared/src/lib/util/validate-user-any-role.ts
+  s_716aa1d14de82a::t_091a473c4beda8 1
+  s_716aa1d14de82a::t_e604d6472e2f5d 3
+openspec/specs/discussion-boards/spec.md
+  s_716aa1d14de82a::t_98e78d2932db9a 1-39
+openspec/changes/archive/2026-11-30-admin-discussion-board-access/design.md
+  s_716aa1d14de82a::t_f1ef4e26f58e83 1-31
+libs/backend/shared/src/lib/util/guard/role.guard.ts
+  s_716aa1d14de82a::t_fa062cef8ebae0 3,15
+libs/frontend/admin/src/lib/email-blast/email-recipient-modal.component.ts
+  s_716aa1d14de82a::t_60c24973690851 288
+libs/frontend/admin/src/lib/email-blast/email-recipient-modal.component.spec.ts
+  s_716aa1d14de82a::t_60c24973690851 31
+libs/backend/programs/src/lib/programs.controller.ts
+  s_716aa1d14de82a::t_0c6bee251c60b5 20
+  s_716aa1d14de82a::t_e604d6472e2f5d 72,84,99,119,130,140,154,172,186,195,207,215,225
+  s_716aa1d14de82a::t_8bb7e9a2beae40 45,236
+apps/backend/prisma/seed/seed.ts
+  s_716aa1d14de82a::t_e140445b5b8d24 11,70
+libs/backend/auth/src/lib/auth.controller.ts
+  s_716aa1d14de82a::t_0c6bee251c60b5 3
+  s_716aa1d14de82a::t_e604d6472e2f5d 15,24
+libs/backend/users-on-programs/src/lib/users-on-programs.controller.ts
+  s_716aa1d14de82a::t_0c6bee251c60b5 27
+  s_716aa1d14de82a::t_e604d6472e2f5d 56,68,85,98,110,128,153,163,173,183,190,200
+  s_716aa1d14de82a::t_0f7c2642205332 210,223,249,263,276
+libs/backend/discussion/src/lib/discussion-board.service.spec.ts
+  s_716aa1d14de82a::t_c9ac0778e1634d 1-8,10-15,20-23,42-72,77
+  s_716aa1d14de82a::t_5b842cc9e2125c 9,16-19,24-41
+  s_716aa1d14de82a::t_84da8639aae952 73-76,78
+libs/backend/shared/src/lib/util/is-user-partner-staff.ts
+  s_716aa1d14de82a::t_091a473c4beda8 1
+  s_716aa1d14de82a::t_e604d6472e2f5d 3
+apps/backend/prisma/seed/data/index.ts
+  s_716aa1d14de82a::t_e140445b5b8d24 8
+libs/backend/discussion/src/lib/discussion.service.ts
+  s_716aa1d14de82a::t_b1a746e69971f2 846
+  s_716aa1d14de82a::t_24bcaa4ea27560 844,1000-1007
+  s_716aa1d14de82a::t_7560e717cdffb3 167-178
+  s_716aa1d14de82a::t_a08fb1a2038a81 263-266,304-309,313-316,344-347,389-395,442-443
+  s_716aa1d14de82a::t_fba3a61c65bf9f 21,90,180-181,188-191,318,444,760,762,764,768,832,841-843,888,898-901,922,931-934,945,954-957,964-966
+  s_716aa1d14de82a::t_401a1df3f37846 445
+libs/backend/shared/src/lib/util/is-user-admin.ts
+  s_716aa1d14de82a::t_091a473c4beda8 1
+  s_716aa1d14de82a::t_e604d6472e2f5d 3
+libs/backend/shared/src/lib/util/validate-user-is-admin-or-staff.ts
+  s_716aa1d14de82a::t_e604d6472e2f5d 3
+  s_716aa1d14de82a::t_091a473c4beda8 1
+libs/backend/discussion/src/lib/discussion-board.service.ts
+  s_716aa1d14de82a::t_78b3f8ca47ff9e 110,112-125,127
+  s_716aa1d14de82a::t_a6da0dc80bd894 29-33,223,517-547
+libs/backend/shared/src/lib/util/authenticated-request.ts
+  s_716aa1d14de82a::t_941d261a3c1371 1-5
+libs/backend/shared/src/lib/util/index.ts
+  s_716aa1d14de82a::t_941d261a3c1371 2
+libs/backend/images/src/lib/images.controller.ts
+  s_716aa1d14de82a::t_e604d6472e2f5d 61,95,131,212,239,256
+  s_716aa1d14de82a::t_0c6bee251c60b5 5
+openspec/changes/archive/2026-11-30-admin-discussion-board-access/.openspec.yaml
+  s_716aa1d14de82a::t_f1ef4e26f58e83 1-2
+libs/backend/discussion/src/lib/discussion-board.controller.ts
+  s_716aa1d14de82a::t_af8289dd74af9c 11
+  s_716aa1d14de82a::t_091a473c4beda8 3
+  s_716aa1d14de82a::t_5d6c33606818f3 32,45,57,70-74,87,101,115,130,147,156,168-172,184-185,197,214,230-235,242,254-255,266-271
+  s_716aa1d14de82a::t_53875a80e8ff4f 1
+  s_716aa1d14de82a::t_e7ca6b2ac0f3f7 38-39,43
+  s_716aa1d14de82a::t_eb2b189c05758f 282-285,292
+libs/backend/allies-on-programs/src/lib/allies-on-programs.controller.ts
+  s_716aa1d14de82a::t_e604d6472e2f5d 28,37,51
+  s_716aa1d14de82a::t_0c6bee251c60b5 2
+apps/backend/prisma/seed/data/discussion-board.ts
+  s_716aa1d14de82a::t_e140445b5b8d24 1-59,71-88,95-122
+  s_716aa1d14de82a::t_a5832cb855e875 60-70,89-94
+libs/backend/discussion/src/lib/discussion.controller.ts
+  s_716aa1d14de82a::t_868890953a1195 128,130-132,136,138,202,205,207,212,215,217
+  s_716aa1d14de82a::t_0c6bee251c60b5 29-36
+  s_716aa1d14de82a::t_e604d6472e2f5d 82,101,123,129,137,144,154,164,174,180,187,203,213
+  s_716aa1d14de82a::t_da5bb7b5ae9138 197
+libs/backend/shared/src/lib/util/decorator/get-user.decorator.ts
+  s_716aa1d14de82a::t_091a473c4beda8 2,5
+openspec/changes/archive/2026-11-30-admin-discussion-board-access/proposal.md
+  s_716aa1d14de82a::t_f1ef4e26f58e83 1-22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0626f2600ad15db388b14c62d3eff4146414641",
+  "prompts": {},
+  "sessions": {
+    "s_716aa1d14de82a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22aa0-233e-7172-8d1b-26a85f2512b9",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Justin McLellan <jmclellan9@gatech.edu>"
+    }
+  }
+}
