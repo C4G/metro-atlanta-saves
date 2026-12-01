@@ -1,3 +1,5 @@
+jest.mock('@mas/backend-shared', () => ({ imageAbsPath: (path: string) => `/uploads/${path}` }));
+
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { DEFAULT_PROGRAM_SETUP, ProgramSetup } from '@mas/models';

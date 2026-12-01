@@ -1,0 +1,11 @@
+model FormerParticipant {
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  program   Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId String
+  details   Json
+  removedAt DateTime @default(now())
+
+  @@id([userId, programId])
+  @@map("former_participants")
+}

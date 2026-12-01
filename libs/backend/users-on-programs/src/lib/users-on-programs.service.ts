@@ -13,7 +13,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createReadStream, unlink } from 'node:fs';
-import { Prisma } from '@mas/prisma-client';
+import { Prisma, UsersOnPrograms } from '@mas/prisma-client';
 import * as ExcelJS from 'exceljs';
 import { CreateUsersOnProgramsDto } from './dto/create-users-on-programs.dto';
 import { UpdateUsersOnProgramsDto } from './dto/update-users-on-programs.dto';
@@ -32,6 +32,67 @@ const COMPLETION_SELECT = {
 const PROOF_SELECT = { select: { id: true, name: true, type: true }, orderBy: { createdAt: 'asc' } } as const;
 
 export const MAX_PAYMENT_PROOFS = 10;
+
+type EnrollmentDetails = Omit<
+  Prisma.UsersOnProgramsUncheckedCreateInput,
+  'userId' | 'programId' | 'createdAt' | 'updatedAt' | 'requirementReminders'
+>;
+
+const isJsonObject = (value: Prisma.JsonValue | undefined): value is Prisma.JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const keptText = (value: Prisma.JsonValue | undefined) => (typeof value === 'string' ? value : undefined);
+const keptFlag = (value: Prisma.JsonValue | undefined) => (typeof value === 'boolean' ? value : undefined);
+const keptNumber = (value: Prisma.JsonValue | undefined) => (typeof value === 'number' ? value : undefined);
+
+const savedEnrollmentDetails = (row: UsersOnPrograms): Prisma.InputJsonObject => ({
+  married: row.married,
+  educationStatus: row.educationStatus,
+  militaryStatus: row.militaryStatus,
+  placeOfEmployment: row.placeOfEmployment,
+  jobTitle: row.jobTitle,
+  annualIncome: row.annualIncome,
+  monthsEmployed: row.monthsEmployed,
+  address: row.address,
+  start: row.start?.toISOString() ?? null,
+  end: row.end?.toISOString() ?? null,
+  birthdate: row.birthdate?.toISOString() ?? null,
+  phone: row.phone,
+  gender: row.gender,
+  race: row.race,
+  creditScoreIncentive: row.creditScoreIncentive,
+  totalAmountPaidOut: row.totalAmountPaidOut,
+  paidDate: row.paidDate?.toISOString() ?? null,
+  graduated: row.graduated,
+  inactive: row.inactive,
+});
+
+const enrollmentDetails = (
+  requested: Omit<CreateUsersOnProgramsDto, 'userId' | 'programId' | 'requirementStatus'>,
+  saved: Prisma.JsonValue | undefined,
+): EnrollmentDetails => {
+  const kept = isJsonObject(saved) ? saved : {};
+  return {
+    married: requested.married ?? keptFlag(kept['married']),
+    educationStatus: requested.educationStatus ?? keptText(kept['educationStatus']),
+    militaryStatus: requested.militaryStatus ?? keptFlag(kept['militaryStatus']),
+    placeOfEmployment: requested.placeOfEmployment ?? keptText(kept['placeOfEmployment']),
+    jobTitle: keptText(kept['jobTitle']),
+    annualIncome: requested.annualIncome ?? keptNumber(kept['annualIncome']),
+    monthsEmployed: requested.monthsEmployed ?? keptNumber(kept['monthsEmployed']),
+    address: requested.address ?? keptText(kept['address']),
+    start: requested.start ?? keptText(kept['start']),
+    end: requested.end ?? keptText(kept['end']),
+    birthdate: requested.birthdate ?? keptText(kept['birthdate']),
+    phone: requested.phone ?? keptText(kept['phone']),
+    gender: requested.gender ?? keptText(kept['gender']),
+    race: requested.race ?? keptText(kept['race']),
+    creditScoreIncentive: requested.creditScoreIncentive ?? keptFlag(kept['creditScoreIncentive']),
+    totalAmountPaidOut: requested.totalAmountPaidOut ?? keptNumber(kept['totalAmountPaidOut']),
+    paidDate: requested.paidDate ?? keptText(kept['paidDate']),
+    graduated: requested.graduated ?? keptFlag(kept['graduated']),
+    inactive: requested.inactive ?? keptFlag(kept['inactive']),
+  };
+};
 
 const proofRows = (files: Express.Multer.File[]) =>
   files.map((file) => ({ name: file.originalname, type: file.mimetype, path: imageRelPath(file.path) }));
@@ -742,14 +803,21 @@ export class UsersOnProgramsService {
       ]);
     }
     try {
+      const key = { userId_programId: { userId: membershipData.userId, programId: membershipData.programId } };
+      const former = await this.prisma.formerParticipant.findUnique({ where: key });
       const createdUserOnProgram = await this.prisma.usersOnPrograms.create({
-        data: membershipData,
+        data: {
+          ...enrollmentDetails(membershipData, former?.details),
+          userId: membershipData.userId,
+          programId: membershipData.programId,
+        },
         include: {
           user: {
             select: { email: true, firstName: true, lastName: true },
           },
         },
       });
+      if (former) await this.prisma.formerParticipant.delete({ where: key });
       const { user, ...rest } = createdUserOnProgram;
       const checkpointNames = await this.prisma.checkpointName.findMany({
         select: {
@@ -868,14 +936,22 @@ export class UsersOnProgramsService {
         throw new BadRequestException([`User ${userId} on program ${programId} not found`]);
       }
 
-      const deletedUserOnProgram = await this.prisma.usersOnPrograms.delete({
-        where: { userId_programId: { userId, programId } },
-        include: {
-          user: {
-            select: { firstName: true, lastName: true },
+      const details = savedEnrollmentDetails(existingUserOnProgram);
+      const [, deletedUserOnProgram] = await this.prisma.$transaction([
+        this.prisma.formerParticipant.upsert({
+          where: { userId_programId: { userId, programId } },
+          create: { userId, programId, details },
+          update: { details, removedAt: new Date() },
+        }),
+        this.prisma.usersOnPrograms.delete({
+          where: { userId_programId: { userId, programId } },
+          include: {
+            user: {
+              select: { firstName: true, lastName: true },
+            },
           },
-        },
-      });
+        }),
+      ]);
       const { user, ...rest } = deletedUserOnProgram;
 
       return { ...rest, ...user };
