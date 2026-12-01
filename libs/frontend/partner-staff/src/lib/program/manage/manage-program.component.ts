@@ -188,7 +188,9 @@ type Person = {
               <mat-icon class="mas-icon-sm" aria-hidden="true">download</mat-icon>
               Export records
             </button>
-            <button type="button" [class]="controlSmClass" (click)="editSettings()">Edit</button>
+            <button type="button" [class]="controlSmClass" aria-label="Edit program settings" (click)="editSettings()">
+              Edit
+            </button>
           </div>
           <dl class="flex flex-col px-4 py-2 sm:px-5">
             @for (row of store.settingRows(); track row.label) {
@@ -484,7 +486,7 @@ export default class ManageProgramComponent {
 
   editSettings(): void {
     openWindow(this.dialog, ProgramSettingsDialogComponent, {
-      width: '37.5rem',
+      width: '60rem',
       labelledBy: 'program-settings-heading',
       injector: this.injector,
     });

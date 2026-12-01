@@ -2,18 +2,19 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, si
 import { AuthStore } from '@mas/frontend-shared-auth';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { TitleCasePipe } from '@angular/common';
 import { ReceiptPreviewComponent, SpinnerComponent } from '@mas/frontend-shared-components';
 import { MonthReceiptsStore } from '@mas/frontend-shared-data-access';
 
 @Component({
   selector: 'mas-month-receipts',
-  imports: [MatIcon, SpinnerComponent],
+  imports: [MatIcon, SpinnerComponent, TitleCasePipe],
   providers: [MonthReceiptsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="flex flex-col gap-3" [attr.aria-label]="monthName() + ' receipts'">
       <div class="flex items-baseline justify-between gap-3">
-        <h3 class="text-sm font-bold">{{ archive() ? 'Earlier receipts' : 'Receipts' }}</h3>
+        <h3 class="text-sm font-bold">{{ archive() ? 'Earlier ' + noun() : (noun() | titlecase) }}</h3>
         @if (store.receipts().length) {
           <span role="status" class="text-xs tabular-nums text-ink-muted">
             {{ store.receipts().length === 1 ? '1 file' : store.receipts().length + ' files' }}
@@ -129,7 +130,7 @@ import { MonthReceiptsStore } from '@mas/frontend-shared-data-access';
             <span class="relative inline-flex items-center justify-center gap-2">
               <span class="inline-flex items-center gap-2" [class.invisible]="store.uploading()">
                 <mat-icon class="mas-icon-sm" aria-hidden="true">upload</mat-icon>
-                {{ store.receipts().length ? 'Add more receipts' : 'Upload receipts' }}
+                {{ store.receipts().length ? 'Add more ' + noun() : 'Upload ' + noun() }}
               </span>
               @if (store.uploading()) {
                 <mas-spinner class="absolute" />
@@ -154,6 +155,7 @@ export class MonthReceiptsComponent {
   readonly checkpointId = input.required<string>();
   readonly monthName = input.required<string>();
   readonly archive = input(false);
+  readonly noun = input('receipts');
   readonly store = inject(MonthReceiptsStore);
   readonly auth = inject(AuthStore);
   readonly confirmingId = signal<string | null>(null);

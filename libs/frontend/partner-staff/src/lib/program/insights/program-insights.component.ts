@@ -305,12 +305,14 @@ export const CHANGE_BADGES = {
                   <tr class="border-b border-outline/35 last:border-b-0">
                     <th scope="row" class="py-3 pl-4 pr-3 text-left font-bold sm:pl-5">{{ row.name }}</th>
                     <td class="px-3 py-3 text-center font-bold tabular-nums">{{ row.savedLabel }}</td>
-                    <td class="whitespace-nowrap px-3 py-3 text-center tabular-nums">{{ row.scoreLabel }}</td>
-                    <td class="px-3 py-3 text-center">
-                      <span [class]="row.deltaLabel ? (row.isDecline ? badges.down : badges.up) : badges.none">
-                        {{ row.deltaLabel || '—' }}
-                      </span>
-                    </td>
+                    @if (insights.tracksCredit()) {
+                      <td class="whitespace-nowrap px-3 py-3 text-center tabular-nums">{{ row.scoreLabel }}</td>
+                      <td class="px-3 py-3 text-center">
+                        <span [class]="row.deltaLabel ? (row.isDecline ? badges.down : badges.up) : badges.none">
+                          {{ row.deltaLabel || '—' }}
+                        </span>
+                      </td>
+                    }
                     <td class="px-3 py-3">
                       <span class="mx-auto flex max-w-52 items-center gap-2">
                         <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
@@ -356,7 +358,9 @@ export const CHANGE_BADGES = {
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="7" class="p-8 text-center text-sm text-ink-muted">No participants yet.</td>
+                    <td [attr.colspan]="insights.columns().length" class="p-8 text-center text-sm text-ink-muted">
+                      No participants yet.
+                    </td>
                   </tr>
                 }
               </tbody>

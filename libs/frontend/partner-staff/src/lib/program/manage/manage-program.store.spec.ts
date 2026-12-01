@@ -168,6 +168,8 @@ describe('ManageProgramStore', () => {
       ['Partner', 'Frontline Housing', false],
       ['Start date', 'Not set', true],
       ['End date', 'Not set', false],
+      ['Savings goal', '$100 every month', false],
+      ['Workshops', 'None yet', false],
       ['Allies', '1 supporting', false],
     ]);
     expect(store.planMonths().map(({ number, hasTasks }) => [number, hasTasks])).toEqual([

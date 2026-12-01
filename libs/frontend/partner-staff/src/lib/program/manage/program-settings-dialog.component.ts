@@ -1,30 +1,28 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, Injector, LOCALE_ID, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { MatDialogRef } from '@angular/material/dialog';
+import { MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { AuthStore } from '@mas/frontend-shared-auth';
 import { DateInputComponent, RichTextEditorComponent, SpinnerComponent } from '@mas/frontend-shared-components';
-import {
-  AMOUNT_PATTERN,
-  normalizeAmount,
-  PartnersStore,
-  ProgramsStore,
-  TaskReviewStore,
-} from '@mas/frontend-shared-data-access';
+import { PartnersStore, ProgramsStore, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { ProgramSetup, resolveSetup } from '@mas/models';
 import { htmlToText } from '@mas/frontend-shared-util';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
+import { programEndLabel } from '../../programs/new-program/new-program-dialog.component';
+import { SetupEditorComponent } from '../setup/setup-editor.component';
+import { SetupSummaryComponent } from '../setup/setup-summary.component';
+import { WorkshopsEditorComponent } from '../setup/workshops-editor.component';
+import { openWindow } from '../ui/open-window';
 import { CONTROL, CONTROL_SOLID, FIELD, LABEL } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
+import { SaveTemplateDialogComponent } from './save-template-dialog.component';
 
-const datesInOrder = ({ value }: { value: { startDate?: string | null; endDate?: string | null } }) =>
-  value.startDate && value.endDate && value.endDate < value.startDate ? { dateOrder: true } : null;
+export type SettingsTab = 'details' | 'setup';
 
 export const toProgramDate = (value: string) => (value ? new Date(`${value}T00:00`) : null);
 
-export const toSavingsGoal = (value: string) => (normalizeAmount(value) ? Number(normalizeAmount(value)) : null);
-
-const savingsGoalShape = ({ value }: { value: string }) =>
-  !normalizeAmount(value) || AMOUNT_PATTERN.test(normalizeAmount(value)) ? null : { savingsGoal: true };
+export const setupChanged = (before: ProgramSetup, after: ProgramSetup) =>
+  JSON.stringify(before) !== JSON.stringify(after);
 
 @Component({
   selector: 'mas-program-settings-dialog',
@@ -33,116 +31,213 @@ const savingsGoalShape = ({ value }: { value: string }) =>
     MatIcon,
     ReactiveFormsModule,
     RichTextEditorComponent,
+    SetupEditorComponent,
+    SetupSummaryComponent,
     SpinnerComponent,
     WindowFrameComponent,
+    WorkshopsEditorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <form [formGroup]="form" (ngSubmit)="save()">
-      <mas-window-frame
-        heading="Program settings"
-        headingId="program-settings-heading"
-        [busy]="programs.programSaving()"
+    <mas-window-frame
+      heading="Program settings"
+      headingId="program-settings-heading"
+      [subtitle]="program?.name ?? ''"
+      [busy]="programs.programSaving()"
+    >
+      <div
+        windowActions
+        class="inline-flex gap-1 rounded-xl border border-brand/25 bg-surface-raised/70 p-1 max-sm:order-last max-sm:w-full"
+        role="tablist"
+        aria-label="Settings"
       >
-        <div class="flex flex-col gap-3.5 p-4 sm:p-5">
-          <div class="flex flex-col gap-1.5">
-            <label for="settings-name" [class]="labelClass">Program name</label>
-            <input id="settings-name" formControlName="name" [class]="fieldClass" autocomplete="off" />
-          </div>
-          <div class="flex flex-col gap-1.5">
-            <label for="settings-partner" [class]="labelClass">Partner</label>
-            <span class="relative block">
-              <select
-                id="settings-partner"
-                formControlName="partnerId"
-                [class]="
-                  fieldClass + ' cursor-pointer appearance-none pr-9 disabled:cursor-default disabled:opacity-60'
-                "
-              >
-                @for (partner of partnerOptions(); track partner.id) {
-                  <option [value]="partner.id">{{ partner.name }}</option>
-                }
-              </select>
-              <mat-icon
-                class="mas-icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
-                aria-hidden="true"
-              >
-                expand_more
-              </mat-icon>
-            </span>
-          </div>
+        @for (item of tabs; track item.key) {
+          <button
+            type="button"
+            role="tab"
+            class="flex min-h-8 items-center justify-center gap-1.5 rounded-lg border border-transparent px-3 text-xs font-bold text-ink-muted transition-colors hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-selected:border-brand/70 aria-selected:bg-surface-raised aria-selected:text-brand-strong max-sm:flex-1"
+            [attr.aria-selected]="tab() === item.key"
+            [attr.aria-controls]="'settings-panel-' + item.key"
+            (click)="tab.set(item.key)"
+          >
+            @if (item.key === 'setup' && !isAdmin()) {
+              <mat-icon class="mas-icon-sm" aria-hidden="true">lock</mat-icon>
+            }
+            {{ item.label }}
+          </button>
+        }
+      </div>
+
+      @if (tab() === 'details') {
+        <form
+          id="settings-panel-details"
+          role="tabpanel"
+          [formGroup]="form"
+          class="flex flex-col gap-3.5 p-4 sm:p-5"
+          (ngSubmit)="saveDetails()"
+        >
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="flex flex-col gap-1.5">
-              <label for="settings-start" [class]="labelClass">Start date</label>
-              <mas-date-input inputId="settings-start" formControlName="startDate" [warn]="!form.value.startDate" />
+              <label for="settings-name" [class]="labelClass">Program name</label>
+              <input id="settings-name" formControlName="name" [class]="fieldClass" autocomplete="off" />
             </div>
             <div class="flex flex-col gap-1.5">
-              <label for="settings-end" [class]="labelClass">End date</label>
-              <mas-date-input inputId="settings-end" formControlName="endDate" [min]="form.value.startDate ?? ''" />
-            </div>
-          </div>
-          <p
-            class="-mt-1.5 text-xs"
-            [class]="form.hasError('dateOrder') || !form.value.startDate ? 'text-warn-ink' : 'text-ink-muted'"
-          >
-            {{
-              form.hasError('dateOrder')
-                ? 'The end date must be after the start date.'
-                : form.value.startDate
-                  ? 'Month 1 begins on the start date.'
-                  : 'Add a start date so Tasks review knows the current month.'
-            }}
-          </p>
-          <div class="flex flex-col gap-1.5">
-            <label for="settings-goal" [class]="labelClass">Savings goal</label>
-            <span class="relative block sm:max-w-60">
-              <span
-                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted"
-                aria-hidden="true"
-              >
-                $
+              <label for="settings-partner" [class]="labelClass">Partner</label>
+              <span class="relative block">
+                <select
+                  id="settings-partner"
+                  formControlName="partnerId"
+                  [class]="
+                    fieldClass + ' cursor-pointer appearance-none pr-9 disabled:cursor-default disabled:opacity-60'
+                  "
+                  [attr.aria-describedby]="isAdmin() ? null : 'settings-partner-hint'"
+                >
+                  @for (partner of partnerOptions(); track partner.id) {
+                    <option [value]="partner.id">{{ partner.name }}</option>
+                  }
+                </select>
+                <mat-icon
+                  class="mas-icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                  aria-hidden="true"
+                >
+                  {{ isAdmin() ? 'expand_more' : 'lock' }}
+                </mat-icon>
               </span>
-              <input
-                id="settings-goal"
-                formControlName="savingsGoal"
-                inputmode="decimal"
-                autocomplete="off"
-                placeholder="Not set"
-                aria-describedby="settings-goal-hint"
-                [class]="fieldClass + ' pl-7 tabular-nums'"
-                [attr.aria-invalid]="form.controls.savingsGoal.invalid"
-              />
-            </span>
-            <p
-              id="settings-goal-hint"
-              class="text-xs"
-              [class]="form.controls.savingsGoal.invalid ? 'font-bold text-danger' : 'text-ink-muted'"
-            >
-              {{
-                form.controls.savingsGoal.invalid
-                  ? 'Enter an amount, for example 1000'
-                  : 'Participants who save this much are ready for the end-of-program payout.'
-              }}
-            </p>
+              @if (!isAdmin()) {
+                <p id="settings-partner-hint" class="text-xs text-ink-muted">
+                  Only admins can move a program to another partner.
+                </p>
+              }
+            </div>
           </div>
           <div class="flex flex-col gap-1.5">
             <span id="settings-description-label" [class]="labelClass">Description</span>
             <mas-rich-text-editor
               formControlName="description"
-              minHeight="120px"
+              minHeight="110px"
               aria-labelledby="settings-description-label"
             />
           </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="flex flex-col gap-1.5">
+              <label for="settings-start" [class]="labelClass">Start date</label>
+              <mas-date-input inputId="settings-start" formControlName="startDate" [warn]="!form.value.startDate" />
+              <p class="text-xs" [class]="form.value.startDate ? 'text-ink-muted' : 'text-warn-ink'">
+                {{
+                  form.value.startDate
+                    ? 'Month 1 begins on the start date.'
+                    : 'Add a start date so Tasks review knows the current month.'
+                }}
+              </p>
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <span id="settings-length" [class]="labelClass">Length</span>
+              <div class="flex flex-wrap items-center gap-2.5">
+                <div
+                  class="inline-flex items-center gap-1 rounded-xl border border-brand/25 bg-surface-raised/70 p-1"
+                  role="group"
+                  aria-labelledby="settings-length"
+                >
+                  <button
+                    type="button"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                    aria-label="Shorten the program"
+                    [disabled]="months() <= 1"
+                    (click)="months.set(months() - 1)"
+                  >
+                    <mat-icon class="mas-icon-sm" aria-hidden="true">remove</mat-icon>
+                  </button>
+                  <output class="min-w-20 text-center text-sm font-bold tabular-nums" aria-live="polite">
+                    {{ months() }} {{ months() === 1 ? 'month' : 'months' }}
+                  </output>
+                  <button
+                    type="button"
+                    class="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
+                    aria-label="Lengthen the program"
+                    [disabled]="months() >= 36"
+                    (click)="months.set(months() + 1)"
+                  >
+                    <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
+                  </button>
+                </div>
+                <span class="text-xs text-ink-muted">{{ endLabel() }}</span>
+              </div>
+              <p class="text-xs text-ink-muted">The graduation payout moves with the last month.</p>
+            </div>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <span id="settings-workshops" [class]="labelClass">Workshops</span>
+            <mas-workshops-editor
+              labelledBy="settings-workshops"
+              [value]="workshops()"
+              (valueChange)="workshops.set($event)"
+            />
+          </div>
+          <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>
+        </form>
+      } @else {
+        <div id="settings-panel-setup" role="tabpanel" class="flex flex-col gap-3 p-4 sm:p-5">
+          @if (isAdmin()) {
+            <mas-setup-editor [value]="setup()" [months]="months()" (valueChange)="setup.set($event)" />
+            @if (creditTurnedOff()) {
+              <p
+                class="flex items-start gap-2 rounded-xl border border-warn-ink/40 bg-warn-soft px-3 py-2.5 text-xs font-bold leading-5 text-warn-ink"
+              >
+                <mat-icon class="mas-icon-sm shrink-0" aria-hidden="true">warning</mat-icon>
+                Turning off the credit score hides it for everyone. Scores already entered stay saved and come back if
+                you turn it on again.
+              </p>
+            }
+          } @else {
+            <p class="flex items-start gap-2.5 rounded-xl border border-outline bg-ink/5 px-3.5 py-3 text-sm">
+              <mat-icon class="mas-icon-sm shrink-0 text-ink-muted" aria-hidden="true">lock</mat-icon>
+              <span>
+                <b>Set by an admin.</b>
+                Ask an admin if this program needs to track something different.
+              </span>
+            </p>
+            <mas-setup-summary [setup]="setup()" [months]="months()" />
+          }
         </div>
-        <button windowFooter type="button" [class]="controlClass" (click)="dialogRef.close()">Cancel</button>
-        <button windowFooter type="submit" [class]="solidClass" [disabled]="form.invalid || programs.programSaving()">
+      }
+
+      @if (tab() === 'setup' && isAdmin()) {
+        <button windowFooter type="button" [class]="controlClass + ' sm:mr-auto'" (click)="saveAsTemplate()">
+          <mat-icon class="mas-icon-sm" aria-hidden="true">layers</mat-icon>
+          Save as template
+        </button>
+      }
+      <button windowFooter type="button" [class]="controlClass" (click)="dialogRef.close()">
+        {{ tab() === 'setup' && !isAdmin() ? 'Done' : 'Cancel' }}
+      </button>
+      @if (tab() === 'details') {
+        <button
+          windowFooter
+          type="button"
+          [class]="solidClass"
+          [disabled]="form.invalid || programs.programSaving()"
+          (click)="saveDetails()"
+        >
           @if (programs.programSaving()) {
             <mas-spinner />
           }
-          Save settings
+          Save details
         </button>
-      </mas-window-frame>
-    </form>
+      } @else if (isAdmin()) {
+        <button
+          windowFooter
+          type="button"
+          [class]="solidClass"
+          [disabled]="programs.programSaving() || !setupDirty()"
+          (click)="saveSetup()"
+        >
+          @if (programs.programSaving()) {
+            <mas-spinner />
+          }
+          Save setup
+        </button>
+      }
+    </mas-window-frame>
   `,
 })
 export class ProgramSettingsDialogComponent {
@@ -150,24 +245,36 @@ export class ProgramSettingsDialogComponent {
   readonly programs = inject(ProgramsStore);
   private readonly partners = inject(PartnersStore);
   private readonly review = inject(TaskReviewStore);
-  private readonly isAdmin = inject(AuthStore).isAdmin;
+  private readonly dialog = inject(MatDialog);
+  private readonly locale = inject(LOCALE_ID);
+  private readonly injector = inject(Injector);
+  readonly isAdmin = inject(AuthStore).isAdmin;
   readonly labelClass = LABEL;
   readonly fieldClass = FIELD;
   readonly controlClass = CONTROL;
   readonly solidClass = CONTROL_SOLID;
+  readonly tabs: { key: SettingsTab; label: string }[] = [
+    { key: 'details', label: 'Details' },
+    { key: 'setup', label: 'Setup' },
+  ];
 
-  private readonly program = this.programs.program();
-  readonly form = inject(FormBuilder).nonNullable.group(
-    {
-      name: [this.program?.name ?? '', Validators.required],
-      partnerId: [{ value: this.program?.partnerId ?? '', disabled: !this.isAdmin() }],
-      startDate: toDateInput(this.program?.startDate),
-      endDate: toDateInput(this.program?.endDate),
-      savingsGoal: [this.program?.savingsGoal == null ? '' : String(this.program.savingsGoal), savingsGoalShape],
-      description: this.program?.description ?? '',
-    },
-    { validators: datesInOrder },
-  );
+  readonly program = this.programs.program();
+  private readonly savedSetup = resolveSetup(this.program?.setup);
+  private readonly savedMonths = Math.max(this.review.months().length, 1);
+  readonly tab = signal<SettingsTab>('details');
+  readonly months = signal(this.savedMonths);
+  readonly workshops = signal<string[]>([...(this.program?.workshops ?? [])]);
+  readonly setup = signal<ProgramSetup>(this.savedSetup);
+  readonly setupDirty = computed(() => setupChanged(this.savedSetup, this.setup()));
+  readonly creditTurnedOff = computed(() => this.savedSetup.creditScore && !this.setup().creditScore);
+  readonly form = inject(FormBuilder).nonNullable.group({
+    name: [this.program?.name ?? '', Validators.required],
+    partnerId: [{ value: this.program?.partnerId ?? '', disabled: !this.isAdmin() }],
+    startDate: toDateInput(this.program?.startDate),
+    description: this.program?.description ?? '',
+  });
+  private readonly startValue = signal(this.form.controls.startDate.value);
+  readonly endLabel = computed(() => programEndLabel(this.startValue(), this.months(), this.locale));
 
   readonly partnerOptions = computed(() => {
     const current = this.program?.partnerId
@@ -179,26 +286,48 @@ export class ProgramSettingsDialogComponent {
 
   constructor() {
     if (this.isAdmin() && !this.partners.partners().length) this.partners.getPartners();
+    this.form.controls.startDate.valueChanges.subscribe((value) => this.startValue.set(value));
   }
 
-  save(): void {
+  saveDetails(): void {
     if (this.form.invalid || !this.program) return;
-    const { name, partnerId, startDate, endDate, savingsGoal, description } = this.form.getRawValue();
+    const { name, partnerId, startDate, description } = this.form.getRawValue();
     const id = this.program.id;
     this.programs.patchProgram({
       id,
       name: name.trim(),
       ...(this.isAdmin() && partnerId ? { partnerId } : {}),
       startDate: toProgramDate(startDate),
-      endDate: toProgramDate(endDate),
-      savingsGoal: toSavingsGoal(savingsGoal),
       description: htmlToText(description) ? description : null,
+      workshops: this.workshops(),
+      ...(this.months() !== this.savedMonths && { months: this.months() }),
       keepOpen: true,
       onSaved: () => {
         this.programs.getProgram(id);
         this.review.load(id);
         this.dialogRef.close();
       },
+    });
+  }
+
+  saveSetup(): void {
+    if (!this.program) return;
+    const id = this.program.id;
+    this.programs.saveSetup({
+      id,
+      setup: this.setup(),
+      onSaved: () => {
+        this.programs.getProgram(id);
+        this.dialogRef.close();
+      },
+    });
+  }
+
+  saveAsTemplate(): void {
+    openWindow(this.dialog, SaveTemplateDialogComponent, {
+      width: '34rem',
+      labelledBy: 'save-template-heading',
+      injector: this.injector,
     });
   }
 }

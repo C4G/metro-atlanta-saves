@@ -4,13 +4,20 @@ import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { DateInputComponent } from '@mas/frontend-shared-components';
-import { ProgramPaymentsStore, ProgramsStore, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
+import {
+  ProgramPaymentsStore,
+  ProgramsStore,
+  TaskReviewStore,
+  UsersOnProgramsStore,
+} from '@mas/frontend-shared-data-access';
+import { resolveSetup } from '@mas/models';
 import { UsersOnProgramsWithName } from '@mas/models';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import { RequirementsStore } from '../requirements/requirements.store';
 import { AVATAR, CONTROL, CONTROL_SM, CONTROL_SOLID, FIELD, ICON_TILE, LABEL, ROW } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
 import { initialsOf } from './manage-program.store';
+import { ParticipantTrackerComponent } from './participant-tracker.component';
 
 export type EditParticipantData = {
   record: UsersOnProgramsWithName;
@@ -36,7 +43,7 @@ export const toNumber = (value: string) => {
 
 @Component({
   selector: 'mas-edit-participant-dialog',
-  imports: [DateInputComponent, MatIcon, ReactiveFormsModule, WindowFrameComponent],
+  imports: [DateInputComponent, MatIcon, ParticipantTrackerComponent, ReactiveFormsModule, WindowFrameComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form [formGroup]="form" (ngSubmit)="save()">
@@ -191,6 +198,14 @@ export const toNumber = (value: string) => {
             </div>
           </section>
 
+          <mas-participant-tracker
+            [programId]="programs.program()?.id ?? ''"
+            [userId]="record.userId"
+            [months]="review.months().length"
+            [currentMonth]="review.currentMonth()"
+            [required]="checkinsRequired()"
+          />
+
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-payments-heading">
             <h3 id="edit-payments-heading" class="text-sm font-bold">Payout</h3>
             <div [class]="rowClass + ' flex flex-wrap items-center gap-3 p-2'">
@@ -238,7 +253,9 @@ export class EditParticipantDialogComponent {
   readonly chipOnClass = 'border-brand/70 bg-surface-raised text-brand-strong';
   readonly chipOffClass = 'border-brand/25 bg-surface-raised/70 text-ink-muted hover:border-brand/70 hover:text-ink';
 
-  private readonly record = this.data.record;
+  readonly record = this.data.record;
+  readonly review = inject(TaskReviewStore);
+  readonly checkinsRequired = computed(() => resolveSetup(this.programs.program()?.setup).checkins === 'required');
   readonly name = `${this.record.firstName} ${this.record.lastName}`.trim();
   readonly initials = initialsOf(this.record.firstName, this.record.lastName);
   readonly payment = computed(() => {

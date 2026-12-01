@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, Injector, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { FINAL_STAGE, payoutStages, resolveSetup, stageLabel } from '@mas/models';
 import { MatIcon } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { DateInputComponent, LoaderComponent, SpinnerComponent } from '@mas/frontend-shared-components';
@@ -9,7 +10,13 @@ import { AMOUNT_PATTERN, normalizeAmount, ProgramPaymentsStore, ProgramsStore } 
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import { AVATAR, CONTROL, CONTROL_SOLID, FIELD, ICON_TILE, LABEL, PILLS } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
-import { PROOF_TYPES, proofProblem } from './record-payment-dialog.component';
+import { openWindow } from '../ui/open-window';
+import {
+  PROOF_TYPES,
+  proofProblem,
+  RecordPaymentData,
+  RecordPaymentDialogComponent,
+} from './record-payment-dialog.component';
 
 export type PaymentDetailsData = { paymentId: string; name: string; initials: string };
 
@@ -122,7 +129,7 @@ export type PaymentDetailsData = { paymentId: string; name: string; initials: st
             <div class="flex min-w-0 flex-col gap-3">
               <span [class]="paidPill + ' self-start'">
                 <mat-icon class="mas-icon-sm" aria-hidden="true">check_circle</mat-icon>
-                Paid · proof attached
+                {{ stageName() }} · paid · proof attached
               </span>
               <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
                 <dt class="text-ink-muted">Amount</dt>
@@ -169,6 +176,12 @@ export type PaymentDetailsData = { paymentId: string; name: string; initials: st
         <p class="p-5 text-sm text-ink-muted">This payment is no longer available.</p>
       }
 
+      @if (!editing() && payment() && hasUnpaidStage()) {
+        <button windowFooter type="button" [class]="controlClass + ' sm:mr-auto'" (click)="recordAnother()">
+          <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
+          Record another payout
+        </button>
+      }
       @if (!editing() && payment()) {
         <button windowFooter type="button" [class]="controlClass" (click)="startEditing()">Edit details</button>
       }
@@ -198,6 +211,15 @@ export class PaymentDetailsDialogComponent {
     return proof?.paymentId === this.data.paymentId ? proof : null;
   });
   readonly editing = signal(false);
+  private readonly setup = computed(() => resolveSetup(this.programs.program()?.setup));
+  readonly stageName = computed(() => stageLabel(this.setup(), this.payment()?.stage ?? FINAL_STAGE));
+  readonly hasUnpaidStage = computed(() => {
+    const userId = this.payment()?.userId;
+    const paid = new Set((this.payments.allByParticipant().get(userId ?? '') ?? []).map(({ stage }) => stage));
+    return payoutStages(this.setup()).some(({ key }) => !paid.has(key));
+  });
+  private readonly dialog = inject(MatDialog);
+  private readonly injector = inject(Injector);
   readonly proofError = signal('');
   readonly form = inject(FormBuilder).nonNullable.group({
     amount: '',
@@ -215,6 +237,18 @@ export class PaymentDetailsDialogComponent {
     this.payments.clearError();
     this.payments.loadProof(this.data.paymentId);
     inject(DestroyRef).onDestroy(() => this.payments.clearProof());
+  }
+
+  recordAnother(): void {
+    const payment = this.payment();
+    if (!payment) return;
+    this.dialogRef.close();
+    openWindow<RecordPaymentDialogComponent, RecordPaymentData>(this.dialog, RecordPaymentDialogComponent, {
+      width: '35rem',
+      labelledBy: 'record-payment-heading',
+      injector: this.injector,
+      data: { userId: payment.userId, name: this.data.name, initials: this.data.initials },
+    });
   }
 
   startEditing(): void {

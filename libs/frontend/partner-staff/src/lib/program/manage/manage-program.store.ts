@@ -1,3 +1,4 @@
+import { ProgramSetup, resolveSetup } from '@mas/models';
 import { formatDate } from '@angular/common';
 import { computed, inject, LOCALE_ID } from '@angular/core';
 import {
@@ -28,6 +29,11 @@ const initialState: ManageProgramState = {
 
 const MAX_CANDIDATES = 6;
 const DAY = 86_400_000;
+
+const savingsGoalLabel = (setup: ProgramSetup) =>
+  setup.savingsRule === 'monthly'
+    ? '$' + setup.savingsAmount + ' every month'
+    : '$' + setup.savingsAmount + ' by the end';
 
 export const initialsOf = (firstName: string, lastName: string) =>
   `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
@@ -158,6 +164,18 @@ export const ManageProgramStore = signalStore(
               label: 'End date',
               value: day(program?.endDate) || 'Not set',
               isMissing: !program?.endDate,
+              needsDate: false,
+            },
+            {
+              label: 'Savings goal',
+              value: savingsGoalLabel(resolveSetup(program?.setup)),
+              isMissing: false,
+              needsDate: false,
+            },
+            {
+              label: 'Workshops',
+              value: program?.workshops?.length ? program.workshops.length + ' planned' : 'None yet',
+              isMissing: !program?.workshops?.length,
               needsDate: false,
             },
             {
