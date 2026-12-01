@@ -53,6 +53,7 @@ describe('AddRequirementComponent action configuration', () => {
       dueTime: localDueTime,
       reminderDaysBefore: null,
       month: null,
+      requiresReview: true,
     });
 
     component.submitForm();
@@ -64,6 +65,7 @@ describe('AddRequirementComponent action configuration', () => {
       dueAt: new Date(`${localDueDate}T${localDueTime}`).toISOString(),
       reminderDaysBefore: null,
       month: null,
+      requiresReview: true,
     });
   });
 
@@ -99,6 +101,7 @@ describe('AddRequirementComponent action configuration', () => {
       dueAt,
       reminderDaysBefore: null,
       month: null,
+      requiresReview: true,
     });
   });
 
@@ -112,6 +115,7 @@ describe('AddRequirementComponent action configuration', () => {
       dueTime: '',
       reminderDaysBefore: 7,
       month: null,
+      requiresReview: true,
     });
 
     fixture.componentInstance.submitForm();
@@ -127,6 +131,17 @@ describe('AddRequirementComponent action configuration', () => {
     fixture.componentInstance.requirementForm.controls.dueDate.setValue('');
     fixture.componentInstance.submitForm();
     expect(addRequirement).toHaveBeenLastCalledWith(expect.objectContaining({ dueAt: null, reminderDaysBefore: null }));
+  });
+
+  it('requires review by default and saves the choice', () => {
+    fixture = TestBed.createComponent(AddRequirementComponent);
+    const form = fixture.componentInstance.requirementForm;
+    expect(form.controls.requiresReview.value).toBe(true);
+    form.patchValue({ name: 'Read the guide', requiresReview: false });
+
+    fixture.componentInstance.submitForm();
+
+    expect(addRequirement).toHaveBeenCalledWith(expect.objectContaining({ requiresReview: false }));
   });
 
   it('persists the selected reminder offset when creating a requirement', () => {

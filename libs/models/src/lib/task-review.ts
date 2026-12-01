@@ -26,7 +26,10 @@ export type ProgramMonth = { name: string; number: number };
 export type TaskReviewData = {
   startDate: Date | string | null;
   months: ProgramMonth[];
-  requirements: Pick<Requirement, 'id' | 'name' | 'dueAt' | 'month' | 'educationalContentId' | 'reminderDaysBefore'>[];
+  requirements: Pick<
+    Requirement,
+    'id' | 'name' | 'dueAt' | 'month' | 'educationalContentId' | 'reminderDaysBefore' | 'requiresReview'
+  >[];
   participants: (Pick<User, 'id' | 'firstName' | 'lastName' | 'email'> & { requirementStatus: string[] } & {
     completions: TaskReviewCompletion[];
     checkpoints: TaskReviewCheckpoint[];

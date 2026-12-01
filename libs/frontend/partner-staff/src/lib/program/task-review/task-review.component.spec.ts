@@ -13,8 +13,24 @@ describe('TaskReviewComponent', () => {
     startDate: null,
     months: [],
     requirements: [
-      { id: 'task-1', name: 'Budget', dueAt: null, month: null },
-      { id: 'task-2', name: 'Check-in', dueAt: null, month: null },
+      {
+        id: 'task-1',
+        name: 'Budget',
+        dueAt: null,
+        month: null,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'task-2',
+        name: 'Check-in',
+        dueAt: null,
+        month: null,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
     ],
     participants: [
       {
@@ -23,7 +39,9 @@ describe('TaskReviewComponent', () => {
         lastName: 'Lee',
         email: 'j@example.com',
         requirementStatus: ['task-2'],
-        completions: [{ requirementId: 'task-1', completedAt, verifiedAt: null, verifiedBy: null }],
+        completions: [
+          { requirementId: 'task-1', completedAt, completedById: null, verifiedAt: null, verifiedBy: null },
+        ],
         checkpoints: [],
       },
     ],

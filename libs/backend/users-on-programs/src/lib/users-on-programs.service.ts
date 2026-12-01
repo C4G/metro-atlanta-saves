@@ -102,6 +102,7 @@ export class UsersOnProgramsService {
           month: true,
           educationalContentId: true,
           reminderDaysBefore: true,
+          requiresReview: true,
         },
         orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { name: 'asc' }],
       }),

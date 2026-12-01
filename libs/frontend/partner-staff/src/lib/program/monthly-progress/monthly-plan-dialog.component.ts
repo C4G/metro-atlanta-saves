@@ -287,6 +287,32 @@ const SMALL_ICON_CONTROL =
                       </p>
                     }
                   </div>
+                  <label
+                    class="flex cursor-pointer items-start gap-3 self-start rounded-xl py-1 pr-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand"
+                  >
+                    <input
+                      #reviewBox
+                      type="checkbox"
+                      class="peer sr-only"
+                      [checked]="form.requiresReview"
+                      (change)="editor.updateForm({ requiresReview: reviewBox.checked })"
+                    />
+                    <span
+                      class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2"
+                      [class]="form.requiresReview ? 'border-brand bg-brand text-brand-on' : 'border-ink-muted/60'"
+                      aria-hidden="true"
+                    >
+                      @if (form.requiresReview) {
+                        <mat-icon class="!h-4 !w-4 !text-base !leading-none">check</mat-icon>
+                      }
+                    </span>
+                    <span class="min-w-0">
+                      <span class="block text-sm font-bold">Require review</span>
+                      <span class="block text-xs text-ink-muted">
+                        Staff check it in Tasks review after it’s marked done.
+                      </span>
+                    </span>
+                  </label>
                   @if (form.content; as attached) {
                     <div class="flex flex-col gap-1.5">
                       <span [class]="labelClass">Content</span>
@@ -522,6 +548,7 @@ export class MonthlyPlanDialogComponent {
         due: toDateInput(requirement.dueAt),
         educationalContentId: requirement.educationalContentId,
         reminder: requirement.reminderDaysBefore,
+        requiresReview: requirement.requiresReview,
       })),
     });
   }

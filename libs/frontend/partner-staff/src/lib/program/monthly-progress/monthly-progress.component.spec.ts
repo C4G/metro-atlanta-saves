@@ -29,9 +29,33 @@ describe('MonthlyProgressComponent', () => {
     startDate: start.toISOString(),
     months: Array.from({ length: 6 }, (_, index) => ({ name: `Month ${index + 1}`, number: index + 1 })),
     requirements: [
-      { id: 'orientation', name: 'Orientation', dueAt: null, month: 1, educationalContentId: null },
-      { id: 'review', name: 'Credit report review', dueAt: null, month: 4, educationalContentId: null },
-      { id: 'receipts', name: 'Upload deposit receipts', dueAt: null, month: 4, educationalContentId: null },
+      {
+        id: 'orientation',
+        name: 'Orientation',
+        dueAt: null,
+        month: 1,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'review',
+        name: 'Credit report review',
+        dueAt: null,
+        month: 4,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'receipts',
+        name: 'Upload deposit receipts',
+        dueAt: null,
+        month: 4,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
     ],
     participants: [
       person('brianna', 'Brianna', 'Lee', ['orientation', 'review']),
@@ -39,7 +63,7 @@ describe('MonthlyProgressComponent', () => {
       person('dana', 'Dana', 'Whitfield', []),
     ],
   };
-  const setup = () => {
+  const setup = (review: TaskReviewData = data) => {
     TestBed.configureTestingModule({
       imports: [MonthlyProgressComponent],
       providers: [TaskReviewStore, provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -49,7 +73,7 @@ describe('MonthlyProgressComponent', () => {
     TestBed.inject(TaskReviewStore).load('program-1');
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/users-on-programs/program/program-1/task-review').flush(data);
+    http.expectOne('/api/users-on-programs/program/program-1/task-review').flush(review);
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     const button = (name: string) =>
@@ -118,6 +142,19 @@ describe('MonthlyProgressComponent', () => {
     expect(element.querySelector('#selected-month-heading')?.textContent).toContain('Carlos Mendez');
   });
 
+  it('shows tasks that skip review without a review control', () => {
+    const { element, button, roster } = setup({
+      ...data,
+      requirements: data.requirements.map((requirement) => ({ ...requirement, requiresReview: false })),
+    });
+    const detail = element.querySelector('[aria-labelledby="selected-month-heading"]');
+
+    expect(detail?.textContent).toContain('No review needed');
+    expect(button('Reviewed: Credit report review for Brianna Lee')).toBeUndefined();
+    expect(button('Mark all reviewed')?.disabled).toBe(true);
+    expect(roster()[0]).not.toContain('to review');
+  });
+
   it('lets staff tick off a task the participant has not finished', () => {
     const { fixture, http, element, button } = setup();
     button('Mark done: Upload deposit receipts for Brianna Lee')?.click();
@@ -162,6 +199,7 @@ describe('taskStatusLabel', () => {
     completion: null,
     isComplete: false,
     isReviewed: false,
+    needsReview: true,
     isLegacy: false,
     isStaffCompleted: false,
     ...overrides,

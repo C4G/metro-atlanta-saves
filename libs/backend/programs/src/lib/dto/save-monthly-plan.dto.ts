@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsIn,
   IsInt,
@@ -59,6 +60,14 @@ export class MonthAssignmentDto {
     description: 'Send one email reminder one or seven days before the due date, or null for none',
   })
   reminderDaysBefore?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Whether staff review the task in Tasks review after it is marked done. Defaults to true.',
+  })
+  requiresReview?: boolean;
 }
 
 export class NewPlanTaskDto {
@@ -93,6 +102,14 @@ export class NewPlanTaskDto {
     description: 'Send one email reminder one or seven days before the due date, or null for none',
   })
   reminderDaysBefore?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  @ApiPropertyOptional({
+    type: Boolean,
+    description: 'Whether staff review the task in Tasks review after it is marked done. Defaults to true.',
+  })
+  requiresReview?: boolean;
 }
 
 export class SaveMonthlyPlanDto {
