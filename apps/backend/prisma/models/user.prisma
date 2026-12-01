@@ -38,6 +38,8 @@ model User {
   materialViews           MaterialView[]          @relation("MaterialViewer")
   sentProgramEmails       ProgramEmail[]          @relation("EmailSender")
   receivedProgramEmails   ProgramEmailRecipient[] @relation("EmailRecipient")
+  checkpoints             Checkpoint[]            @relation("UserCheckpoints")
+  requirementCompletions  RequirementCompletion[] @relation("CompletionOwner")
 
   @@map("users")
 }

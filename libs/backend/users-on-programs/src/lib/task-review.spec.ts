@@ -80,8 +80,14 @@ describe('Task verification', () => {
     const findRequirements = jest.fn().mockResolvedValue([{ id: 'task-1', name: 'Budget', dueAt: null }]);
     const findEnrollments = jest.fn().mockResolvedValue([
       {
-        user: { id: 'person-1', firstName: 'Jordan', lastName: 'Lee', email: 'j@example.com' },
-        requirementCompletions: [{ requirementId: 'task-1', completedAt: new Date('2026-03-02') }],
+        user: {
+          id: 'person-1',
+          firstName: 'Jordan',
+          lastName: 'Lee',
+          email: 'j@example.com',
+          requirementCompletions: [{ requirementId: 'task-1', completedAt: new Date('2026-03-02') }],
+          checkpoints: [],
+        },
       },
     ]);
     const findProgram = jest.fn().mockResolvedValue({ startDate: null, checkpointNames: [] });

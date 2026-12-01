@@ -59,7 +59,7 @@ describe('RequirementRemindersService', () => {
     expect(usersOnProgramsFindMany).toHaveBeenCalledWith({
       where: {
         programId: 'program-1',
-        requirementCompletions: { none: { requirementId: 'requirement-1' } },
+        user: { requirementCompletions: { none: { requirementId: 'requirement-1' } } },
       },
       select: { userId: true, programId: true },
     });
@@ -136,7 +136,7 @@ describe('RequirementRemindersService', () => {
       userOnProgram: {
         user: { email: 'learner@example.com', firstName: 'Sam' },
         requirementStatus: [],
-        requirementCompletions: [],
+        program: { requirementCompletions: [] },
       },
     });
 
@@ -182,7 +182,7 @@ describe('RequirementRemindersService', () => {
       userOnProgram: {
         user: { email: 'learner@example.com', firstName: 'Sam' },
         requirementStatus: [],
-        requirementCompletions: [{ requirementId: 'requirement-1' }],
+        program: { requirementCompletions: [{ requirementId: 'requirement-1' }] },
       },
     });
 
@@ -220,7 +220,7 @@ describe('RequirementRemindersService', () => {
       userOnProgram: {
         user: { email: 'learner@example.com', firstName: 'Sam' },
         requirementStatus: [],
-        requirementCompletions: [{ requirementId: 'requirement-1' }],
+        program: { requirementCompletions: [{ requirementId: 'requirement-1' }] },
       },
     });
 
@@ -281,7 +281,7 @@ describe('RequirementRemindersService', () => {
       userOnProgram: {
         user: { email: 'learner@example.com', firstName: 'Sam' },
         requirementStatus: [],
-        requirementCompletions: [],
+        program: { requirementCompletions: [] },
       },
     });
     sendRequirementDueReminder.mockRejectedValueOnce(new Error('mail unavailable'));
@@ -327,7 +327,7 @@ describe('RequirementRemindersService', () => {
       userOnProgram: {
         user: { email: 'learner@example.com', firstName: 'Sam' },
         requirementStatus: [],
-        requirementCompletions: [],
+        program: { requirementCompletions: [] },
       },
     });
     sendRequirementDueReminder.mockRejectedValueOnce(new Error('mail permanently unavailable'));

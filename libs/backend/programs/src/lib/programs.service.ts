@@ -482,9 +482,12 @@ export class ProgramsService {
       throw new BadRequestException(['Cannot delete program. Linked program users must be removed']);
     }
     try {
-      return await this.prismaService.program.delete({
-        where: { id },
-      });
+      const [, , deleted] = await this.prismaService.$transaction([
+        this.prismaService.image.updateMany({ where: { checkpoint: { programId: id } }, data: { checkpointId: null } }),
+        this.prismaService.checkpoint.deleteMany({ where: { programId: id } }),
+        this.prismaService.program.delete({ where: { id } }),
+      ]);
+      return deleted;
     } catch (error: any) {
       throw new BadRequestException([error?.message || 'Failed to delete program']);
     }

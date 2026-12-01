@@ -2,16 +2,18 @@ model RequirementCompletion {
   userId        String
   programId     String
   requirementId String
-  completedAt   DateTime        @default(now())
+  completedAt   DateTime    @default(now())
   verifiedAt    DateTime?
   verifiedById  String?
-  verifiedBy    User?           @relation("RequirementVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
+  verifiedBy    User?       @relation("RequirementVerifier", fields: [verifiedById], references: [id], onDelete: SetNull)
   completedById String?
-  completedBy   User?           @relation("RequirementCompleter", fields: [completedById], references: [id], onDelete: SetNull)
-  userOnProgram UsersOnPrograms @relation(fields: [userId, programId], references: [userId, programId], onDelete: Cascade)
-  requirement   Requirement     @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  completedBy   User?       @relation("RequirementCompleter", fields: [completedById], references: [id], onDelete: SetNull)
+  user          User        @relation("CompletionOwner", fields: [userId], references: [id], onDelete: Cascade)
+  program       Program     @relation(fields: [programId], references: [id], onDelete: Cascade)
+  requirement   Requirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
 
   @@id([userId, programId, requirementId])
   @@index([requirementId])
+  @@index([programId])
   @@map("requirement_completions")
 }

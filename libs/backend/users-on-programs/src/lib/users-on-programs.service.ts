@@ -111,24 +111,30 @@ export class UsersOnProgramsService {
       this.prisma.usersOnPrograms.findMany({
         where: { programId },
         select: {
-          user: { select: { id: true, firstName: true, lastName: true, email: true } },
-          requirementCompletions: {
-            select: COMPLETION_SELECT,
-          },
-          checkpoints: {
+          user: {
             select: {
               id: true,
-              name: true,
-              savedMoney: true,
-              creditScore: true,
-              application: true,
-              updatedAt: true,
-              images: {
-                select: { id: true, name: true, type: true, imageVerified: true, createdAt: true },
-                orderBy: { createdAt: 'asc' },
+              firstName: true,
+              lastName: true,
+              email: true,
+              requirementCompletions: { where: { programId }, select: COMPLETION_SELECT },
+              checkpoints: {
+                where: { programId },
+                select: {
+                  id: true,
+                  name: true,
+                  savedMoney: true,
+                  creditScore: true,
+                  application: true,
+                  updatedAt: true,
+                  images: {
+                    select: { id: true, name: true, type: true, imageVerified: true, createdAt: true },
+                    orderBy: { createdAt: 'asc' },
+                  },
+                },
+                orderBy: { updatedAt: 'desc' },
               },
             },
-            orderBy: { updatedAt: 'desc' },
           },
         },
         orderBy: { user: { lastName: 'asc' } },
@@ -142,7 +148,7 @@ export class UsersOnProgramsService {
       startDate: program?.startDate ?? null,
       months,
       requirements,
-      participants: enrollments.map(({ user, requirementCompletions, checkpoints }) => ({
+      participants: enrollments.map(({ user: { requirementCompletions, checkpoints, ...user } }) => ({
         ...user,
         requirementStatus: requirementCompletions.map(({ requirementId }) => requirementId),
         completions: requirementCompletions,
@@ -472,11 +478,12 @@ export class UsersOnProgramsService {
             },
           },
         },
-        requirementCompletions: {
-          select: { requirementId: true },
-        },
       },
       orderBy: { user: { firstName: 'asc' } },
+    });
+    const listCompletions = await this.prisma.requirementCompletion.findMany({
+      where: { programId, userId: { in: usersOnPrograms.map(({ userId }) => userId) } },
+      select: { userId: true, requirementId: true },
     });
     const usersTotalSavedMap = await this.checkpointsService.getTotalAmountSaved(
       programId,
@@ -484,9 +491,11 @@ export class UsersOnProgramsService {
     );
 
     const retUsersOnPrograms: UsersOnProgramsWithName[] = usersOnPrograms.map((data) => {
-      const { user, requirementCompletions, ...rest } = data;
+      const { user, ...rest } = data;
       const completedRequirementIds = [
-        ...new Set([...requirementCompletions.map(({ requirementId }) => requirementId)]),
+        ...new Set(
+          listCompletions.filter(({ userId }) => userId === data.userId).map(({ requirementId }) => requirementId),
+        ),
       ];
 
       return {
@@ -523,21 +532,26 @@ export class UsersOnProgramsService {
             },
           },
         },
-        requirementCompletions: {
-          select: { requirementId: true, completedAt: true },
-        },
-        checkpoints: {
-          include: { checkpointName: true, images: true },
-          orderBy: [{ checkpointName: { sequence: 'asc' } }],
-        },
       },
     });
-    return enrollment
-      ? {
-          ...enrollment,
-          requirementStatus: enrollment.requirementCompletions.map(({ requirementId }) => requirementId),
-        }
-      : null;
+    if (!enrollment) return null;
+    const [requirementCompletions, checkpoints] = await Promise.all([
+      this.prisma.requirementCompletion.findMany({
+        where: { programId, userId },
+        select: { requirementId: true, completedAt: true },
+      }),
+      this.prisma.checkpoint.findMany({
+        where: { programId, userId },
+        include: { checkpointName: true, images: true },
+        orderBy: [{ checkpointName: { sequence: 'asc' } }],
+      }),
+    ]);
+    return {
+      ...enrollment,
+      requirementCompletions,
+      checkpoints,
+      requirementStatus: requirementCompletions.map(({ requirementId }) => requirementId),
+    };
   }
 
   async getParticipantRequirements(userId: string, access: RequirementCalendarAccess = {}) {
@@ -550,12 +564,17 @@ export class UsersOnProgramsService {
       where: { userId },
       select: {
         program: { select: { id: true, name: true, Requirement: requirementSelect } },
-        requirementCompletions: { select: { requirementId: true } },
       },
     });
+    const userCompletions = await this.prisma.requirementCompletion.findMany({
+      where: { userId, programId: { in: enrollments.map(({ program }) => program.id) } },
+      select: { programId: true, requirementId: true },
+    });
 
-    const enrolledRequirements = enrollments.flatMap(({ program, requirementCompletions }) => {
-      const completedIds = new Set(requirementCompletions.map(({ requirementId }) => requirementId));
+    const enrolledRequirements = enrollments.flatMap(({ program }) => {
+      const completedIds = new Set(
+        userCompletions.filter(({ programId }) => programId === program.id).map(({ requirementId }) => requirementId),
+      );
 
       return program.Requirement.map((requirement) => ({
         id: requirement.id,
@@ -710,12 +729,7 @@ export class UsersOnProgramsService {
     }
     try {
       const createdUserOnProgram = await this.prisma.usersOnPrograms.create({
-        data: {
-          ...membershipData,
-          requirementCompletions: {
-            create: [...new Set(requirementStatus)].map((requirementId) => ({ requirementId })),
-          },
-        },
+        data: membershipData,
         include: {
           user: {
             select: { email: true, firstName: true, lastName: true },
@@ -731,14 +745,30 @@ export class UsersOnProgramsService {
           Program: { some: { id: createUsersOnProgramsDto.programId } },
         },
       });
-      const data = checkpointNames.map(({ name }) => ({
-        userId: createUsersOnProgramsDto.userId,
-        programId: createUsersOnProgramsDto.programId,
-        name,
-      }));
-      await this.prisma.checkpoint.createMany({
-        data,
+      const { userId: newUserId, programId: newProgramId } = createUsersOnProgramsDto;
+      await this.prisma.requirementCompletion.createMany({
+        data: [...new Set(requirementStatus)].map((requirementId) => ({
+          userId: newUserId,
+          programId: newProgramId,
+          requirementId,
+        })),
+        skipDuplicates: true,
       });
+      const kept = await this.prisma.checkpoint.findMany({
+        where: { userId: newUserId, programId: newProgramId },
+        select: { name: true },
+      });
+      const keptNames = new Set(kept.map(({ name }) => name));
+      await this.prisma.checkpoint.createMany({
+        data: checkpointNames
+          .filter(({ name }) => !keptNames.has(name))
+          .map(({ name }) => ({ userId: newUserId, programId: newProgramId, name })),
+      });
+      const restored = await this.prisma.requirementCompletion.findMany({
+        where: { userId: newUserId, programId: newProgramId },
+        select: { requirementId: true },
+      });
+      const completedIds = [...new Set(restored.map(({ requirementId }) => requirementId))];
       await this.requirementRemindersService.reconcileUserProgram(
         createUsersOnProgramsDto.programId,
         createUsersOnProgramsDto.userId,
@@ -746,8 +776,8 @@ export class UsersOnProgramsService {
       return {
         ...rest,
         ...user,
-        completedRequirementIds: [...new Set(requirementStatus)],
-        requirementStatus: [...new Set(requirementStatus)],
+        completedRequirementIds: completedIds,
+        requirementStatus: completedIds,
       };
     } catch (error: any) {
       throw new BadRequestException([error?.message || 'Failed to add user to program']);
@@ -772,33 +802,30 @@ export class UsersOnProgramsService {
     try {
       const updatedUserOnProgram = await this.prisma.usersOnPrograms.update({
         where: { userId_programId: { userId, programId } },
-        data: {
-          ...membershipData,
-          ...(requirementStatus
-            ? {
-                requirementCompletions: {
-                  deleteMany: { requirementId: { notIn: requirementStatus } },
-                  upsert: [...new Set(requirementStatus)].map((requirementId) => ({
-                    where: { userId_programId_requirementId: { userId, programId, requirementId } },
-                    create: { requirementId },
-                    update: {},
-                  })),
-                },
-              }
-            : {}),
-          updatedAt: new Date(),
-        },
+        data: { ...membershipData, updatedAt: new Date() },
         include: {
           user: {
             select: { firstName: true, lastName: true },
           },
-          requirementCompletions: {
-            select: { requirementId: true },
-          },
         },
       });
+      if (requirementStatus) {
+        await this.prisma.$transaction([
+          this.prisma.requirementCompletion.deleteMany({
+            where: { userId, programId, requirementId: { notIn: requirementStatus } },
+          }),
+          this.prisma.requirementCompletion.createMany({
+            data: [...new Set(requirementStatus)].map((requirementId) => ({ userId, programId, requirementId })),
+            skipDuplicates: true,
+          }),
+        ]);
+      }
+      const requirementCompletions = await this.prisma.requirementCompletion.findMany({
+        where: { userId, programId },
+        select: { requirementId: true },
+      });
       const userTotalSavedMap = await this.checkpointsService.getTotalAmountSaved(programId, [userId]);
-      const { user, requirementCompletions, ...rest } = updatedUserOnProgram;
+      const { user, ...rest } = updatedUserOnProgram;
 
       return {
         ...rest,
@@ -843,9 +870,7 @@ export class UsersOnProgramsService {
       const messageHasRestrict = typeof error?.message === 'string' && error.message.includes('violates RESTRICT');
 
       if (isFkViolation || messageHasRestrict) {
-        throw new BadRequestException([
-          'Cannot delete user from program as user still has assigned checkpoints. Please remove assigned checkpoints first.',
-        ]);
+        throw new BadRequestException(['We could not remove this person from the program. Please try again.']);
       } else {
         throw new BadRequestException([error?.message || 'Failed to delete user from program']);
       }
