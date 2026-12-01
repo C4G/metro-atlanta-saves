@@ -12,6 +12,13 @@ export type ResendClientFactory = () => Resend;
 
 const RESEND_BATCH_SIZE = 100;
 
+const plainParagraphs = (text: string) =>
+  text
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.split('\n'))
+    .filter((lines) => lines.some((line) => line.trim()));
+
 @Injectable()
 export class MailService {
   private readonly templateCache = new Map<string, TemplateDelegate>();
@@ -154,6 +161,32 @@ export class MailService {
     await this.sendIndividual(email, `New in ${programName}: ${title}`, html);
   }
 
+  async sendProgramEmail({
+    to,
+    replyTo,
+    subject,
+    body,
+    programName,
+    senderName,
+  }: {
+    to: string;
+    replyTo: string;
+    subject: string;
+    body: string;
+    programName: string;
+    senderName: string;
+  }) {
+    const html = await this.renderTemplate('program-email', {
+      paragraphs: plainParagraphs(body),
+      programName,
+      senderName,
+    });
+    await this.sendIndividual(to, subject, html, {
+      replyTo,
+      fromName: `${senderName.replace(/["<>]/g, '')} via Metro Atlanta Saves`,
+    });
+  }
+
   async sendBulkEmail(emails: string[], subject: string, body: string) {
     await this.sendToRecipients(emails, subject, this.toEmailHtml(body));
   }
@@ -162,13 +195,19 @@ export class MailService {
     await this.sendCampaignToRecipients(emails, subject, this.toEmailHtml(body));
   }
 
-  private async sendIndividual(recipient: string, subject: string, html: string): Promise<void> {
+  private async sendIndividual(
+    recipient: string,
+    subject: string,
+    html: string,
+    { replyTo, fromName }: { replyTo?: string; fromName?: string } = {},
+  ): Promise<void> {
     const resend = this.createResendClient();
     const { data, error } = await resend.emails.send({
-      from: this.getFrom(),
+      from: this.getFrom(fromName),
       to: recipient,
       subject,
       html,
+      ...(replyTo ? { replyTo } : {}),
     });
 
     if (error) {
@@ -266,12 +305,12 @@ export class MailService {
     return url.toString();
   }
 
-  private getFrom(): string {
+  private getFrom(name = 'Metro Atlanta Saves'): string {
     const address = this.configService.get<string>('MAIL_FROM')?.trim();
     if (!address) {
       throw new Error('MAIL_FROM is not configured; cannot send email.');
     }
-    return `Metro Atlanta Saves <${address}>`;
+    return `${name} <${address}>`;
   }
 
   private getPublicAppUrl(): string {

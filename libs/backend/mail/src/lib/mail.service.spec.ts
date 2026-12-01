@@ -106,6 +106,29 @@ describe('MailService', () => {
     expect(html).toContain('https://app.example.com/program-profiles/program-1/progress');
   });
 
+  it('sends a program email from the staff member with replies going to them', async () => {
+    const { send, factory } = createResendFactory();
+    const service = new MailService(createConfigService('https://app.example.com/'), factory);
+
+    await service.sendProgramEmail({
+      to: 'learner@example.com',
+      replyTo: 'dana@partner.org',
+      subject: 'Kickoff this week',
+      body: 'Hi Sam,\n\nSee you <Thursday>.\nBring a pen.',
+      programName: 'Pilot',
+      senderName: 'Dana "DB" Brooks',
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      to: 'learner@example.com',
+      from: 'Dana DB Brooks via Metro Atlanta Saves <no-reply@metroatlantasaves.com>',
+      subject: 'Kickoff this week',
+      html: expect.stringContaining('<p>Hi Sam,</p>'),
+      replyTo: 'dana@partner.org',
+    });
+    expect(send.mock.calls[0][0].html).toContain('<p>See you &lt;Thursday&gt;.<br />Bring a pen.</p>');
+  });
+
   it('converts public rich-text image paths to absolute URLs', async () => {
     const { sendBatch, factory } = createResendFactory();
     const service = new MailService(createConfigService('https://metroatlantasaves.com/'), factory);

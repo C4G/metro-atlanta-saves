@@ -14,3 +14,4 @@ export * from './lib/users-on-programs-with-name';
 export * from './lib/program-session';
 export * from './lib/program-setup';
 export * from './lib/program-material';
+export * from './lib/program-email';
