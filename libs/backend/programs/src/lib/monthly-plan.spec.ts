@@ -1,3 +1,5 @@
+jest.mock('@mas/backend-shared', () => ({ imageAbsPath: (path: string) => `/uploads/${path}` }));
+
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';

@@ -1,4 +1,5 @@
 import { PrismaService } from '@mas/backend-prisma';
+import { imageAbsPath } from '@mas/backend-shared';
 import {
   DEFAULT_PROGRAM_MONTHS,
   DEFAULT_SESSION_TIME_ZONE,
@@ -11,6 +12,7 @@ import {
 } from '@mas/models';
 import { Prisma } from '@mas/prisma-client';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { unlink } from 'node:fs/promises';
 import { CreateProgramDto } from './dto/create-program.dto';
 import { ProgramSetupDto } from './dto/program-setup.dto';
 import { dayInMonth, dueDateFor, programEndDate, programMonths } from './program-dates';
@@ -482,11 +484,16 @@ export class ProgramsService {
       throw new BadRequestException(['Cannot delete program. Linked program users must be removed']);
     }
     try {
+      const receipts = await this.prismaService.image.findMany({
+        where: { checkpoint: { programId: id } },
+        select: { path: true },
+      });
       const [, , deleted] = await this.prismaService.$transaction([
-        this.prismaService.image.updateMany({ where: { checkpoint: { programId: id } }, data: { checkpointId: null } }),
+        this.prismaService.image.deleteMany({ where: { checkpoint: { programId: id } } }),
         this.prismaService.checkpoint.deleteMany({ where: { programId: id } }),
         this.prismaService.program.delete({ where: { id } }),
       ]);
+      receipts.forEach(({ path }) => void unlink(imageAbsPath(path)).catch(() => undefined));
       return deleted;
     } catch (error: any) {
       throw new BadRequestException([error?.message || 'Failed to delete program']);
