@@ -34,6 +34,8 @@ model User {
   workshopAttendance      WorkshopAttendance[]    @relation("WorkshopAttendee")
   checkins                ParticipantCheckin[]    @relation("CheckinParticipant")
   writtenCheckins         ParticipantCheckin[]    @relation("CheckinAuthor")
+  createdMaterials        ProgramMaterial[]       @relation("MaterialAuthor")
+  materialViews           MaterialView[]          @relation("MaterialViewer")
 
   @@map("users")
 }

@@ -1,0 +1,43 @@
+enum MaterialKind {
+  video
+  slides
+  document
+  image
+  link
+}
+
+model ProgramMaterial {
+  id          String          @id @default(uuid())
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @default(now()) @updatedAt
+  program     Program?        @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId   String?
+  title       String
+  description String?
+  kind        MaterialKind
+  month       Int?
+  session     ProgramSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  sessionId   String?
+  url         String?
+  fileName    String?
+  fileType    String?
+  fileSize    Int?
+  filePath    String?
+  createdById String?
+  createdBy   User?           @relation("MaterialAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  views       MaterialView[]
+
+  @@index([programId])
+  @@map("program_materials")
+}
+
+model MaterialView {
+  materialId String
+  material   ProgramMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User            @relation("MaterialViewer", fields: [userId], references: [id], onDelete: Cascade)
+  viewedAt   DateTime        @default(now())
+
+  @@id([materialId, userId])
+  @@map("material_views")
+}
