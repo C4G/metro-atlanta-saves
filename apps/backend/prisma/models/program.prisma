@@ -25,6 +25,7 @@ model Program {
   templateId       String?
   workshopAttendance WorkshopAttendance[]
   checkins         ParticipantCheckin[]
+  materials        ProgramMaterial[]
 
   @@map("programs")
 }

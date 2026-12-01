@@ -132,6 +132,28 @@ export class MailService {
     await this.sendIndividual(email, `Reminder: ${session.name} is coming up`, html);
   }
 
+  async sendMaterialAdded({
+    email,
+    firstName,
+    programName,
+    title,
+    programId,
+  }: {
+    email: string;
+    firstName: string;
+    programName: string;
+    title: string;
+    programId: string;
+  }) {
+    const html = await this.renderTemplate('material-added', {
+      firstName,
+      programName,
+      title,
+      url: `${this.getPublicAppUrl()}/program-profiles/${encodeURIComponent(programId)}/materials`,
+    });
+    await this.sendIndividual(email, `New in ${programName}: ${title}`, html);
+  }
+
   async sendBulkEmail(emails: string[], subject: string, body: string) {
     await this.sendToRecipients(emails, subject, this.toEmailHtml(body));
   }
