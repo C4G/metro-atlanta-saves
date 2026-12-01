@@ -1,5 +1,5 @@
 import { toDateValue, toNumber } from './edit-participant-dialog.component';
-import { toProgramDate } from './program-settings-dialog.component';
+import { toProgramDate, toSavingsGoal } from './program-settings-dialog.component';
 import { fileSizeLabel, MAX_PROOF_BYTES, proofProblem } from './record-payment-dialog.component';
 
 describe('manage program window helpers', () => {
@@ -25,6 +25,14 @@ describe('manage program window helpers', () => {
     expect(proofProblem(file('application/pdf'))).toBe('');
     expect(proofProblem(file('text/plain'))).toBe('Choose a JPG, PNG, WebP, HEIC or PDF file.');
     expect(proofProblem(file('image/png', MAX_PROOF_BYTES + 1))).toBe('Choose a file smaller than 5 MB.');
+  });
+
+  it.each([
+    ['', null],
+    ['1000', 1000],
+    ['$1,250.50', 1250.5],
+  ])('reads the savings goal %s as %s', (value, expected) => {
+    expect(toSavingsGoal(value)).toBe(expected);
   });
 
   it('labels file sizes', () => {

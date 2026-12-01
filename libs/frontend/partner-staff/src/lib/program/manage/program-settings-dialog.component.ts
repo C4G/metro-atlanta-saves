@@ -4,7 +4,13 @@ import { MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { AuthStore } from '@mas/frontend-shared-auth';
 import { DateInputComponent, RichTextEditorComponent, SpinnerComponent } from '@mas/frontend-shared-components';
-import { PartnersStore, ProgramsStore, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import {
+  AMOUNT_PATTERN,
+  normalizeAmount,
+  PartnersStore,
+  ProgramsStore,
+  TaskReviewStore,
+} from '@mas/frontend-shared-data-access';
 import { htmlToText } from '@mas/frontend-shared-util';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import { CONTROL, CONTROL_SOLID, FIELD, LABEL } from '../ui/staff-ui';
@@ -14,6 +20,11 @@ const datesInOrder = ({ value }: { value: { startDate?: string | null; endDate?:
   value.startDate && value.endDate && value.endDate < value.startDate ? { dateOrder: true } : null;
 
 export const toProgramDate = (value: string) => (value ? new Date(`${value}T00:00`) : null);
+
+export const toSavingsGoal = (value: string) => (normalizeAmount(value) ? Number(normalizeAmount(value)) : null);
+
+const savingsGoalShape = ({ value }: { value: string }) =>
+  !normalizeAmount(value) || AMOUNT_PATTERN.test(normalizeAmount(value)) ? null : { savingsGoal: true };
 
 @Component({
   selector: 'mas-program-settings-dialog',
@@ -83,6 +94,38 @@ export const toProgramDate = (value: string) => (value ? new Date(`${value}T00:0
             }}
           </p>
           <div class="flex flex-col gap-1.5">
+            <label for="settings-goal" [class]="labelClass">Savings goal</label>
+            <span class="relative block sm:max-w-60">
+              <span
+                class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted"
+                aria-hidden="true"
+              >
+                $
+              </span>
+              <input
+                id="settings-goal"
+                formControlName="savingsGoal"
+                inputmode="decimal"
+                autocomplete="off"
+                placeholder="Not set"
+                aria-describedby="settings-goal-hint"
+                [class]="fieldClass + ' pl-7 tabular-nums'"
+                [attr.aria-invalid]="form.controls.savingsGoal.invalid"
+              />
+            </span>
+            <p
+              id="settings-goal-hint"
+              class="text-xs"
+              [class]="form.controls.savingsGoal.invalid ? 'font-bold text-danger' : 'text-ink-muted'"
+            >
+              {{
+                form.controls.savingsGoal.invalid
+                  ? 'Enter an amount, for example 1000'
+                  : 'Participants who save this much are ready for the end-of-program payout.'
+              }}
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5">
             <span id="settings-description-label" [class]="labelClass">Description</span>
             <mas-rich-text-editor
               formControlName="description"
@@ -120,6 +163,7 @@ export class ProgramSettingsDialogComponent {
       partnerId: [{ value: this.program?.partnerId ?? '', disabled: !this.isAdmin() }],
       startDate: toDateInput(this.program?.startDate),
       endDate: toDateInput(this.program?.endDate),
+      savingsGoal: [this.program?.savingsGoal == null ? '' : String(this.program.savingsGoal), savingsGoalShape],
       description: this.program?.description ?? '',
     },
     { validators: datesInOrder },
@@ -139,7 +183,7 @@ export class ProgramSettingsDialogComponent {
 
   save(): void {
     if (this.form.invalid || !this.program) return;
-    const { name, partnerId, startDate, endDate, description } = this.form.getRawValue();
+    const { name, partnerId, startDate, endDate, savingsGoal, description } = this.form.getRawValue();
     const id = this.program.id;
     this.programs.patchProgram({
       id,
@@ -147,6 +191,7 @@ export class ProgramSettingsDialogComponent {
       ...(this.isAdmin() && partnerId ? { partnerId } : {}),
       startDate: toProgramDate(startDate),
       endDate: toProgramDate(endDate),
+      savingsGoal: toSavingsGoal(savingsGoal),
       description: htmlToText(description) ? description : null,
       keepOpen: true,
       onSaved: () => {

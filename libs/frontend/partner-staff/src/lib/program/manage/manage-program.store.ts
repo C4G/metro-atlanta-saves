@@ -2,6 +2,7 @@ import { formatDate } from '@angular/common';
 import { computed, inject, LOCALE_ID } from '@angular/core';
 import {
   AlliesOnProgramsStore,
+  ProgramPaymentsStore,
   ProgramsStore,
   TaskReviewStore,
   UsersOnProgramsStore,
@@ -51,6 +52,7 @@ export const ManageProgramStore = signalStore(
       review = inject(TaskReviewStore),
       directory = inject(UsersForProgramsStore),
       programs = inject(ProgramsStore),
+      payments = inject(ProgramPaymentsStore),
       locale = inject(LOCALE_ID),
     ) => {
       const day = (value: Date | string | null | undefined) => (value ? formatDate(value, 'MMM d, y', locale) : '');
@@ -64,6 +66,7 @@ export const ManageProgramStore = signalStore(
           email: user.email,
           isParticipant: true,
           record: user,
+          paymentId: payments.byParticipant().get(user.userId)?.id ?? null,
         })),
       );
       const allyPeople = computed(() =>
@@ -74,6 +77,7 @@ export const ManageProgramStore = signalStore(
           email: ally.email,
           isParticipant: false,
           record: null,
+          paymentId: null,
         })),
       );
       const people = computed(() => (tab() === 'participants' ? participantPeople() : allyPeople()));
