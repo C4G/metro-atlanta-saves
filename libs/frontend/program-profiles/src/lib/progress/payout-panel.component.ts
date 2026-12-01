@@ -130,6 +130,41 @@ const PAYOUT_PILLS: Record<MyPayoutStatus, { label: string; icon: string; classN
             </div>
           }
         </div>
+        @if (view.milestones.length) {
+          <div class="border-t border-outline/55 p-4 sm:p-5">
+            <h3 class="text-sm font-bold">Payouts along the way</h3>
+            <ul class="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+              @for (milestone of view.milestones; track milestone.key) {
+                <li class="flex flex-col gap-1 rounded-xl border border-outline/65 bg-surface-raised/60 p-3">
+                  <span class="flex items-center justify-between gap-2">
+                    <span class="text-xs font-bold text-ink-muted">{{ milestone.label }}</span>
+                    @if (milestone.paymentId) {
+                      <span [class]="pills.paid.className">
+                        <mat-icon class="mas-icon-sm" aria-hidden="true">check_circle</mat-icon>
+                        Paid {{ milestone.paidOnLabel }}
+                      </span>
+                    } @else {
+                      <span [class]="pills.saving.className">Not paid yet</span>
+                    }
+                  </span>
+                  <span class="text-xl font-black tabular-nums">{{ milestone.amountLabel }}</span>
+                  @if (milestone.paymentId) {
+                    <button
+                      type="button"
+                      class="inline-flex items-center gap-1.5 self-start text-xs font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      (click)="payout.openProof(milestone.paymentId)"
+                    >
+                      <mat-icon class="mas-icon-sm" aria-hidden="true">open_in_new</mat-icon>
+                      View proof of payment
+                    </button>
+                  } @else if (view.brokerage) {
+                    <span class="text-xs text-ink-muted">Deposit it into your brokerage account once it arrives.</span>
+                  }
+                </li>
+              }
+            </ul>
+          </div>
+        }
       </mas-section-panel>
     }
   `,

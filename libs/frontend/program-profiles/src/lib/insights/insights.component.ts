@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, effect, inject, input, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, untracked } from '@angular/core';
 import { LoaderComponent, SectionPanelComponent } from '@mas/frontend-shared-components';
-import { MonthlyProgressStore, ParticipantInsightsStore } from '@mas/frontend-shared-data-access';
+import { MonthlyProgressStore, ParticipantInsightsStore, ProgramsStore } from '@mas/frontend-shared-data-access';
+import { resolveSetup } from '@mas/models';
 
 @Component({
   selector: 'mas-insights',
@@ -66,18 +67,20 @@ import { MonthlyProgressStore, ParticipantInsightsStore } from '@mas/frontend-sh
               }
             </article>
 
-            <article [class]="statClass">
-              <h3 [class]="statLabelClass">Credit score change</h3>
-              <p class="mt-2 text-3xl font-black tabular-nums text-brand-strong">
-                {{ insights.credit().changeLabel }}
-                <span class="ml-1 text-xs font-bold text-ink-muted">points</span>
-              </p>
-              @if (insights.credit().rangeLabel; as range) {
-                <p [class]="badgeClass">{{ range }}</p>
-              } @else {
-                <p class="mt-2 text-xs text-ink-muted">Add your credit score in two months to see the change.</p>
-              }
-            </article>
+            @if (tracksCredit()) {
+              <article [class]="statClass">
+                <h3 [class]="statLabelClass">Credit score change</h3>
+                <p class="mt-2 text-3xl font-black tabular-nums text-brand-strong">
+                  {{ insights.credit().changeLabel }}
+                  <span class="ml-1 text-xs font-bold text-ink-muted">points</span>
+                </p>
+                @if (insights.credit().rangeLabel; as range) {
+                  <p [class]="badgeClass">{{ range }}</p>
+                } @else {
+                  <p class="mt-2 text-xs text-ink-muted">Add your credit score in two months to see the change.</p>
+                }
+              </article>
+            }
 
             <article [class]="statClass">
               <h3 [class]="statLabelClass">Receipts</h3>
@@ -136,51 +139,53 @@ import { MonthlyProgressStore, ParticipantInsightsStore } from '@mas/frontend-sh
             </div>
           </mas-section-panel>
 
-          <mas-section-panel class="min-w-0 lg:col-span-2" heading="Credit score" headingId="credit-chart-heading">
-            <div class="p-5 sm:p-6">
-              @if (insights.creditChart(); as chart) {
-                <svg viewBox="0 0 320 200" class="h-auto w-full" role="img" [attr.aria-label]="chart.ariaLabel">
-                  <line x1="20" y1="170" x2="300" y2="170" class="stroke-outline" stroke-width="1" />
-                  <polyline
-                    [attr.points]="chart.line"
-                    fill="none"
-                    class="stroke-brand"
-                    stroke-width="3"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                  @for (dot of chart.dots; track dot.number) {
-                    <circle
-                      [attr.cx]="dot.x"
-                      [attr.cy]="dot.y"
-                      [attr.r]="dot.isLatest ? 6 : 5"
-                      stroke-width="3"
+          @if (tracksCredit()) {
+            <mas-section-panel class="min-w-0 lg:col-span-2" heading="Credit score" headingId="credit-chart-heading">
+              <div class="p-5 sm:p-6">
+                @if (insights.creditChart(); as chart) {
+                  <svg viewBox="0 0 320 200" class="h-auto w-full" role="img" [attr.aria-label]="chart.ariaLabel">
+                    <line x1="20" y1="170" x2="300" y2="170" class="stroke-outline" stroke-width="1" />
+                    <polyline
+                      [attr.points]="chart.line"
+                      fill="none"
                       class="stroke-brand"
-                      [class.fill-brand]="dot.isLatest"
-                      [class.fill-surface-raised]="!dot.isLatest"
+                      stroke-width="3"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
                     />
-                    <text
-                      [attr.x]="dot.x"
-                      [attr.y]="dot.y - 14"
-                      text-anchor="middle"
-                      class="text-xs font-bold"
-                      [class.fill-brand-strong]="dot.isLatest"
-                      [class.fill-ink]="!dot.isLatest"
-                    >
-                      {{ dot.score }}
-                    </text>
-                    <text [attr.x]="dot.x" y="190" text-anchor="middle" class="fill-ink-muted text-xs">
-                      M{{ dot.number }}
-                    </text>
-                  }
-                </svg>
-              } @else {
-                <p class="rounded-xl border border-dashed border-outline p-6 text-center text-sm text-ink-muted">
-                  Add your credit score in a monthly update to see it here.
-                </p>
-              }
-            </div>
-          </mas-section-panel>
+                    @for (dot of chart.dots; track dot.number) {
+                      <circle
+                        [attr.cx]="dot.x"
+                        [attr.cy]="dot.y"
+                        [attr.r]="dot.isLatest ? 6 : 5"
+                        stroke-width="3"
+                        class="stroke-brand"
+                        [class.fill-brand]="dot.isLatest"
+                        [class.fill-surface-raised]="!dot.isLatest"
+                      />
+                      <text
+                        [attr.x]="dot.x"
+                        [attr.y]="dot.y - 14"
+                        text-anchor="middle"
+                        class="text-xs font-bold"
+                        [class.fill-brand-strong]="dot.isLatest"
+                        [class.fill-ink]="!dot.isLatest"
+                      >
+                        {{ dot.score }}
+                      </text>
+                      <text [attr.x]="dot.x" y="190" text-anchor="middle" class="fill-ink-muted text-xs">
+                        M{{ dot.number }}
+                      </text>
+                    }
+                  </svg>
+                } @else {
+                  <p class="rounded-xl border border-dashed border-outline p-6 text-center text-sm text-ink-muted">
+                    Add your credit score in a monthly update to see it here.
+                  </p>
+                }
+              </div>
+            </mas-section-panel>
+          }
         </div>
 
         <mas-section-panel heading="Months completed" headingId="months-complete-heading">
@@ -216,6 +221,11 @@ export default class InsightsComponent {
   readonly id = input.required<string>();
   readonly progressStore = inject(MonthlyProgressStore);
   readonly insights = inject(ParticipantInsightsStore);
+  private readonly programsStore = inject(ProgramsStore);
+  readonly tracksCredit = computed(() => {
+    const program = this.programsStore.program();
+    return resolveSetup(program?.id === this.id() ? program.setup : null).creditScore;
+  });
   readonly statClass =
     'flex flex-col items-center justify-center rounded-xl border border-brand/25 bg-surface-raised/70 p-5 text-center';
   readonly statLabelClass = 'text-xs font-bold uppercase tracking-[0.1em] text-ink-subtle';

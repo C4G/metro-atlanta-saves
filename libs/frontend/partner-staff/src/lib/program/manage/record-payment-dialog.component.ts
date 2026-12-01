@@ -6,6 +6,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { DateInputComponent, SpinnerComponent } from '@mas/frontend-shared-components';
 import { AMOUNT_PATTERN, normalizeAmount, ProgramPaymentsStore, ProgramsStore } from '@mas/frontend-shared-data-access';
+import { FINAL_STAGE, payoutStages, ProgramSetup, resolveSetup } from '@mas/models';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import {
   AVATAR,
@@ -21,6 +22,13 @@ import {
 import { WindowFrameComponent } from '../ui/window-frame.component';
 
 export type RecordPaymentData = { userId: string; name: string; initials: string };
+
+export const stageChoices = (setup: ProgramSetup, paidStages: string[]) =>
+  payoutStages(setup).map((stage) => ({
+    ...stage,
+    label: stage.amount ? stage.label + ' · $' + stage.amount : stage.label,
+    paid: paidStages.includes(stage.key),
+  }));
 
 export const PROOF_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 export const MAX_PROOF_BYTES = 5 * 1024 * 1024;
@@ -49,6 +57,32 @@ export const fileSizeLabel = (bytes: number) =>
       >
         <span windowLead [class]="avatarClass" aria-hidden="true">{{ data.initials }}</span>
         <div class="flex flex-col gap-3.5 p-4 sm:p-5">
+          @if (stageOptions().length > 1) {
+            <div class="flex flex-col gap-1.5">
+              <span id="payment-stage" [class]="labelClass">Which payout</span>
+              <div
+                class="inline-flex max-w-full flex-wrap gap-1 self-start rounded-xl border border-brand/25 bg-surface-raised/70 p-1"
+                role="radiogroup"
+                aria-labelledby="payment-stage"
+              >
+                @for (option of stageOptions(); track option.key) {
+                  <button
+                    type="button"
+                    role="radio"
+                    class="flex min-h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border border-transparent px-2.5 text-xs font-bold text-ink-muted transition-colors hover:border-brand/40 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-checked:border-brand/70 aria-checked:bg-surface-raised aria-checked:text-brand-strong disabled:cursor-default disabled:opacity-45 disabled:hover:border-transparent"
+                    [attr.aria-checked]="stage() === option.key"
+                    [disabled]="option.paid"
+                    (click)="chooseStage(option.key)"
+                  >
+                    {{ option.label }}
+                    @if (option.paid) {
+                      <span class="font-normal">· paid</span>
+                    }
+                  </button>
+                }
+              </div>
+            </div>
+          }
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="flex flex-col gap-1.5">
               <label for="payment-amount" [class]="labelClass">Amount paid</label>
@@ -243,9 +277,24 @@ export class RecordPaymentDialogComponent {
     AMOUNT_PATTERN.test(normalizeAmount(this.amount())) ? '' : 'Enter the amount paid, for example 250.00',
   );
 
+  readonly stageOptions = computed(() =>
+    stageChoices(
+      resolveSetup(this.programs.program()?.setup),
+      (this.payments.allByParticipant().get(this.data.userId) ?? []).map(({ stage }) => stage),
+    ),
+  );
+  readonly stage = signal(this.stageOptions().find(({ paid }) => !paid)?.key ?? FINAL_STAGE);
+
   constructor() {
     this.payments.clearError();
     inject(DestroyRef).onDestroy(() => this.revokePreview());
+    this.chooseStage(this.stage());
+  }
+
+  chooseStage(key: string): void {
+    this.stage.set(key);
+    const amount = this.stageOptions().find((option) => option.key === key)?.amount;
+    if (amount) this.form.controls.amount.setValue(amount.toFixed(2));
   }
 
   pick(event: Event): void {
@@ -274,6 +323,7 @@ export class RecordPaymentDialogComponent {
     const value = this.form.getRawValue();
     this.payments.record({
       userId: this.data.userId,
+      stage: this.stage(),
       amount: value.amount,
       paidAt: value.paidAt,
       checkNumber: value.checkNumber,

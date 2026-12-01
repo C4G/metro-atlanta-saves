@@ -3,6 +3,8 @@ import { DEFAULT_PROGRAM_SETUP, ProgramSetup } from '@mas/models';
 import { nextMidMonth, payoutSummary, positive, SetupEditorComponent } from './setup-editor.component';
 import { setupSummaryRows } from './setup-summary.component';
 import { addWorkshop } from './workshops-editor.component';
+import { stageChoices } from '../manage/record-payment-dialog.component';
+import { checkinDate, workshopProgress } from '../manage/participant-tracker.component';
 
 const setup = (overrides: Partial<ProgramSetup> = {}): ProgramSetup => ({ ...DEFAULT_PROGRAM_SETUP, ...overrides });
 
@@ -41,6 +43,31 @@ describe('setup helpers', () => {
     expect(addWorkshop(['Budgeting'], '  Credit   basics ')).toEqual(['Budgeting', 'Credit basics']);
     const same = ['Budgeting'];
     expect(addWorkshop(same, 'budgeting')).toBe(same);
+  });
+
+  it('offers each payout once when recording a payment', () => {
+    const choices = stageChoices(
+      setup({ midPayouts: [{ month: 2, amount: 200, proof: true }], creditBonusPayment: 'separate' }),
+      ['month-2'],
+    );
+    expect(choices.map(({ key, label, paid }) => [key, label, paid])).toEqual([
+      ['month-2', 'After month 2 · $200', true],
+      ['final', 'At graduation', false],
+      ['credit-bonus', 'Credit bonus · $100', false],
+    ]);
+  });
+
+  it('counts workshops attended and saves check-in dates at noon', () => {
+    expect(
+      workshopProgress({
+        workshops: [
+          { name: 'A', attendedAt: 'x' },
+          { name: 'B', attendedAt: null },
+        ],
+        checkins: [],
+      }),
+    ).toBe('1 of 2');
+    expect(new Date(checkinDate('2026-10-15')).getHours()).toBe(12);
   });
 });
 

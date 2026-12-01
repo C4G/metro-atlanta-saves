@@ -16,6 +16,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
+import { ProgramSetup, resolveSetup } from '@mas/models';
 import { ActivatedRoute } from '@angular/router';
 import {
   LoaderComponent,
@@ -27,11 +28,23 @@ import {
 import {
   MonthlyProgressStore,
   ProgramSessionsStore,
+  ProgramsStore,
   TrackerMonthState,
   UsersOnProgramsStore,
 } from '@mas/frontend-shared-data-access';
 import { MonthReceiptsComponent } from './month-receipts.component';
 import { PayoutPanelComponent } from './payout-panel.component';
+
+const participantGoalHint = (setup: ProgramSetup, months: number) => {
+  const amount = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0,
+  }).format(setup.savingsAmount);
+  return setup.savingsRule === 'monthly'
+    ? `Goal: ${amount} this month`
+    : `Goal: ${amount} by the end of month ${Math.max(months, 1)}`;
+};
 
 const PILL_BASE =
   'inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-bold';
@@ -334,10 +347,14 @@ const FIELD_CLASS =
                   }
                   <form [formGroup]="progressForm" (ngSubmit)="saveProgress(month.name)">
                     <fieldset [disabled]="progressStore.saving() || month.verified" class="grid gap-3">
-                      <div class="grid grid-cols-2 gap-3">
+                      <div class="grid gap-3" [class.grid-cols-2]="setup().creditScore">
                         <div>
                           <label [for]="'saved-' + month.number" class="block text-xs font-bold text-ink-muted">
-                            Amount saved
+                            {{
+                              setup().savingsDestination === 'brokerage'
+                                ? 'Deposited into your brokerage account'
+                                : 'Amount saved'
+                            }}
                           </label>
                           <div class="relative mt-1.5">
                             <span
@@ -356,25 +373,31 @@ const FIELD_CLASS =
                               placeholder="0.00"
                               [attr.aria-invalid]="showAmountError()"
                               [class]="fieldClass + ' pl-6'"
+                              [attr.aria-describedby]="'saved-goal-' + month.number"
                             />
                           </div>
+                          <p [id]="'saved-goal-' + month.number" class="mt-1 text-xs text-ink-muted">
+                            {{ goalHint() }}
+                          </p>
                         </div>
-                        <div>
-                          <label [for]="'credit-' + month.number" class="block text-xs font-bold text-ink-muted">
-                            Credit score
-                            <span class="font-normal">(optional)</span>
-                          </label>
-                          <input
-                            [id]="'credit-' + month.number"
-                            formControlName="creditScore"
-                            type="number"
-                            inputmode="numeric"
-                            min="0"
-                            step="1"
-                            placeholder="Optional"
-                            [class]="fieldClass + ' mt-1.5'"
-                          />
-                        </div>
+                        @if (setup().creditScore) {
+                          <div>
+                            <label [for]="'credit-' + month.number" class="block text-xs font-bold text-ink-muted">
+                              Credit score
+                              <span class="font-normal">(optional)</span>
+                            </label>
+                            <input
+                              [id]="'credit-' + month.number"
+                              formControlName="creditScore"
+                              type="number"
+                              inputmode="numeric"
+                              min="0"
+                              step="1"
+                              placeholder="Optional"
+                              [class]="fieldClass + ' mt-1.5'"
+                            />
+                          </div>
+                        }
                       </div>
                       @if (showAmountError()) {
                         <p class="text-xs text-danger" role="alert">
@@ -428,6 +451,7 @@ const FIELD_CLASS =
                   [programId]="id()"
                   [checkpointId]="month.checkpoint?.id || ''"
                   [monthName]="month.name"
+                  [noun]="setup().savingsDestination === 'brokerage' ? 'statements' : 'receipts'"
                 />
               </div>
             </div>
@@ -506,6 +530,12 @@ export default class ProgressComponent {
   });
 
   readonly sessionsStore = inject(ProgramSessionsStore);
+  private readonly programsStore = inject(ProgramsStore);
+  readonly setup = computed(() => {
+    const program = this.programsStore.program();
+    return resolveSetup(program?.id === this.id() ? program.setup : null);
+  });
+  readonly goalHint = computed(() => participantGoalHint(this.setup(), this.progressStore.trackerMonths().length));
   readonly now = new Date();
 
   readonly loadEffect = effect(() => {
