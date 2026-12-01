@@ -18,3 +18,4 @@ export * from './navigation';
 export * from './surfaces';
 export * from './session-ticket/session-ticket.component';
 export * from './session-ticket/next-session-banner.component';
+export * from './material-viewer/material-viewer.component';

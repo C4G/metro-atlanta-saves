@@ -56,10 +56,11 @@ describe('MainNavStore', () => {
   });
 
   describe('programPagesFor', () => {
-    it('gives participants their progress, insights and the roster', () => {
+    it('gives participants their progress, insights, materials and the roster', () => {
       expect(programPagesFor('program-1', false).map(({ label, link }) => [label, link])).toEqual([
         ['My progress', '/program-profiles/program-1/progress'],
         ['My insights', '/program-profiles/program-1/insights'],
+        ['Materials', '/program-profiles/program-1/materials'],
         ['Participants', '/program-profiles/program-1/particpants'],
       ]);
     });
@@ -137,7 +138,12 @@ describe('MainNavStore', () => {
       store.enterProgram({ id: 'program-1', name: 'Pilot' });
 
       expect(store.switcher()).toEqual({ label: 'Pilot', icon: 'school' });
-      expect(store.dockItems().map(({ label }) => label)).toEqual(['Progress', 'Insights', 'Participants']);
+      expect(store.dockItems().map(({ label }) => label)).toEqual([
+        'Progress',
+        'Insights',
+        'Materials',
+        'Participants',
+      ]);
 
       store.leaveProgram();
 
@@ -162,8 +168,9 @@ describe('MainNavStore', () => {
         ['Tasks review', '/partner-staff/programs/program-1/progress'],
         ['Insights', '/partner-staff/programs/program-1/insights'],
         ['Manage program', '/partner-staff/programs/program-1/manage'],
+        ['Materials', '/partner-staff/programs/program-1/materials'],
       ]);
-      expect(store.dockItems().map(({ label }) => label)).toEqual(['Tasks', 'Insights', 'Manage']);
+      expect(store.dockItems().map(({ label }) => label)).toEqual(['Tasks', 'Insights', 'Manage', 'Materials']);
     });
   });
 });
