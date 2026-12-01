@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { MatIcon } from '@angular/material/icon';
 import { DEFAULT_SESSION_TIME_ZONE, SESSION_TIME_ZONES, TemplateSession, TemplateTask } from '@mas/models';
 import { CONTROL_SM, CONTROL_SOLID_SM, FIELD, LABEL, SEGMENT, SEGMENT_BUTTON } from '../program/ui/staff-ui';
+import { TimeSelectComponent } from '../program/ui/time-select.component';
 
 export type TemplatePlan = { tasks: TemplateTask[]; sessions: TemplateSession[] };
 
@@ -59,7 +60,7 @@ export const sessionProblem = (session: TemplateSession) =>
 
 @Component({
   selector: 'mas-template-plan',
-  imports: [MatIcon, NgTemplateOutlet],
+  imports: [MatIcon, NgTemplateOutlet, TimeSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-col gap-3">
@@ -292,40 +293,43 @@ export const sessionProblem = (session: TemplateSession) =>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div class="flex flex-col gap-1.5">
               <label for="template-session-start" [class]="labelClass">Starts</label>
-              <input
-                #start
-                id="template-session-start"
-                type="time"
-                [class]="fieldClass"
+              <mas-time-select
+                inputId="template-session-start"
                 [value]="session.startTime"
-                (input)="patchSession({ startTime: start.value })"
+                (valueChange)="patchSession({ startTime: $event })"
               />
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="template-session-end" [class]="labelClass">Ends</label>
-              <input
-                #end
-                id="template-session-end"
-                type="time"
-                [class]="fieldClass"
+              <mas-time-select
+                inputId="template-session-end"
                 [value]="session.endTime"
-                (input)="patchSession({ endTime: end.value })"
+                [after]="session.startTime"
+                (valueChange)="patchSession({ endTime: $event })"
               />
             </div>
             <div class="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
               <label for="template-session-zone" [class]="labelClass">Time zone</label>
-              <select
-                #zone
-                id="template-session-zone"
-                [class]="fieldClass"
-                (change)="patchSession({ timeZone: zone.value })"
-              >
-                @for (option of zones; track option.value) {
-                  <option [value]="option.value" [selected]="option.value === session.timeZone">
-                    {{ option.label }}
-                  </option>
-                }
-              </select>
+              <div class="relative">
+                <select
+                  #zone
+                  id="template-session-zone"
+                  [class]="selectClass"
+                  (change)="patchSession({ timeZone: zone.value })"
+                >
+                  @for (option of zones; track option.value) {
+                    <option [value]="option.value" [selected]="option.value === session.timeZone">
+                      {{ option.label }}
+                    </option>
+                  }
+                </select>
+                <mat-icon
+                  class="mas-icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                  aria-hidden="true"
+                >
+                  expand_more
+                </mat-icon>
+              </div>
             </div>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -411,6 +415,7 @@ export class TemplatePlanComponent {
   ];
   readonly labelClass = LABEL;
   readonly fieldClass = FIELD;
+  readonly selectClass = `${FIELD} cursor-pointer appearance-none pr-9`;
   readonly controlSmClass = CONTROL_SM;
   readonly solidSmClass = CONTROL_SOLID_SM;
   readonly segmentClass = SEGMENT + ' flex-wrap';

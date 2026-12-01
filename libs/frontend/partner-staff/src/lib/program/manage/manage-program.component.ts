@@ -176,7 +176,7 @@ type Person = {
             </button>
           }
           @if (person.email) {
-            <a cdkMenuItem [class]="menuItemClass" [href]="mailtoFor(person)">
+            <a cdkMenuItem [class]="menuItemClass" [href]="mailtoFor(person)" target="_blank" rel="noopener">
               <mat-icon class="mas-icon-md text-ink-muted" aria-hidden="true">mail</mat-icon>
               Email {{ firstNameOf(person.name) }}
             </a>

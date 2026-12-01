@@ -205,12 +205,25 @@ export const programEndLabel = (start: string, months: number, locale: string) =
               </div>
               <div class="flex flex-col gap-1.5">
                 <label for="new-program-partner" [class]="labelClass">Partner</label>
-                <select #partner id="new-program-partner" [class]="fieldClass" (change)="partnerId.set(partner.value)">
-                  <option value="" [selected]="!partnerId()">Choose a partner</option>
-                  @for (item of partners.partners(); track item.id) {
-                    <option [value]="item.id" [selected]="item.id === partnerId()">{{ item.name }}</option>
-                  }
-                </select>
+                <span class="relative block">
+                  <select
+                    #partner
+                    id="new-program-partner"
+                    [class]="fieldClass + ' cursor-pointer appearance-none pr-9'"
+                    (change)="partnerId.set(partner.value)"
+                  >
+                    <option value="" [selected]="!partnerId()">Choose a partner</option>
+                    @for (item of partners.partners(); track item.id) {
+                      <option [value]="item.id" [selected]="item.id === partnerId()">{{ item.name }}</option>
+                    }
+                  </select>
+                  <mat-icon
+                    class="mas-icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                    aria-hidden="true"
+                  >
+                    expand_more
+                  </mat-icon>
+                </span>
               </div>
             </div>
             <div class="flex flex-col gap-1.5">

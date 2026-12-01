@@ -14,7 +14,8 @@ import {
   zonedDateInput,
   zonedTimeInput,
 } from '@mas/models';
-import { CONTROL_SM, CONTROL_SOLID_SM, FIELD, LABEL, SEGMENT, SEGMENT_BUTTON } from '../ui/staff-ui';
+import { CONTROL_SM, CONTROL_SOLID_SM, FIELD_TALL, LABEL, SEGMENT, SEGMENT_BUTTON } from '../ui/staff-ui';
+import { TimeSelectComponent } from '../ui/time-select.component';
 
 export type PlanSessionsMonth = { n: number; label: string; minDue: string; maxDue: string };
 
@@ -74,7 +75,7 @@ export const sessionRowMeta = (session: ProgramSessionView) => {
 
 @Component({
   selector: 'mas-plan-sessions',
-  imports: [DateInputComponent, MatIcon, NgTemplateOutlet, SpinnerComponent],
+  imports: [DateInputComponent, MatIcon, NgTemplateOutlet, SpinnerComponent, TimeSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let current = month();
@@ -182,41 +183,46 @@ export const sessionRowMeta = (session: ProgramSessionView) => {
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <div class="flex flex-col gap-1.5">
               <label for="session-start" [class]="labelClass">Starts</label>
-              <input
-                #start
-                id="session-start"
-                type="time"
-                [class]="fieldClass"
+              <mas-time-select
+                inputId="session-start"
+                [tall]="true"
                 [value]="value.startTime"
-                (input)="patch({ startTime: start.value })"
+                (valueChange)="patch({ startTime: $event })"
               />
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="session-end" [class]="labelClass">Ends</label>
-              <input
-                #end
-                id="session-end"
-                type="time"
-                [class]="fieldClass"
+              <mas-time-select
+                inputId="session-end"
+                [tall]="true"
                 [value]="value.endTime"
-                (input)="patch({ endTime: end.value })"
+                [after]="value.startTime"
+                (valueChange)="patch({ endTime: $event })"
               />
             </div>
             <div class="col-span-2 flex flex-col gap-1.5 sm:col-span-1">
               <label for="session-zone" [class]="labelClass">Time zone</label>
-              <select
-                #zone
-                id="session-zone"
-                [class]="fieldClass"
-                [value]="value.timeZone"
-                (change)="patch({ timeZone: zone.value })"
-              >
-                @for (option of zones; track option.value) {
-                  <option [value]="option.value" [selected]="option.value === value.timeZone">
-                    {{ option.label }}
-                  </option>
-                }
-              </select>
+              <div class="relative">
+                <select
+                  #zone
+                  id="session-zone"
+                  [class]="selectClass"
+                  [value]="value.timeZone"
+                  (change)="patch({ timeZone: zone.value })"
+                >
+                  @for (option of zones; track option.value) {
+                    <option [value]="option.value" [selected]="option.value === value.timeZone">
+                      {{ option.label }}
+                    </option>
+                  }
+                </select>
+                <mat-icon
+                  class="mas-icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                  aria-hidden="true"
+                >
+                  expand_more
+                </mat-icon>
+              </div>
             </div>
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
@@ -311,7 +317,8 @@ export class PlanSessionsComponent {
   readonly zones = SESSION_TIME_ZONES;
   readonly reminders = REMINDERS;
   readonly labelClass = LABEL;
-  readonly fieldClass = FIELD;
+  readonly fieldClass = FIELD_TALL;
+  readonly selectClass = `${FIELD_TALL} cursor-pointer appearance-none pr-9`;
   readonly segmentClass = SEGMENT;
   readonly segmentButtonClass = SEGMENT_BUTTON;
   readonly controlSmClass = CONTROL_SM;

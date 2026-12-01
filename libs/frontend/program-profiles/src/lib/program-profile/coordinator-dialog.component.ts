@@ -1,12 +1,23 @@
 import { HttpClient } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { SpinnerComponent } from '@mas/frontend-shared-components';
 import { coordinatorMailto, ProgramCoordinator } from '@mas/models';
 
 export type CoordinatorDialogData = { programId: string; programName: string; participantName: string };
+
+export const openCoordinatorDialog = (dialog: MatDialog, data: CoordinatorDialogData) =>
+  dialog.open<CoordinatorDialogComponent, CoordinatorDialogData>(CoordinatorDialogComponent, {
+    data,
+    width: '28rem',
+    maxWidth: 'calc(100vw - 1rem)',
+    panelClass: 'mas-card-dialog',
+    backdropClass: 'mas-card-backdrop',
+    ariaLabelledBy: 'coordinator-heading',
+    autoFocus: 'dialog',
+  });
 
 const BUTTON =
   'inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-xl border px-3 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
@@ -84,7 +95,7 @@ const BUTTON =
           class="flex flex-wrap justify-end gap-2 border-t border-outline/55 px-4 py-3 [&>*]:flex-1 sm:[&>*]:flex-none"
         >
           <button type="button" [class]="secondary" (click)="dialogRef.close()">Close</button>
-          <a [class]="primary" [href]="mailto()" (click)="dialogRef.close()">
+          <a [class]="primary" [href]="mailto()" target="_blank" rel="noopener" (click)="dialogRef.close()">
             <mat-icon class="mas-icon-sm" aria-hidden="true">mail</mat-icon>
             Open email app
           </a>

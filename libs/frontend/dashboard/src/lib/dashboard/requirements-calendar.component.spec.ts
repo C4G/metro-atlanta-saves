@@ -6,7 +6,11 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { provideRouter } from '@angular/router';
 import { AuthStore } from '@mas/frontend-shared-auth';
 
-import { RequirementsCalendarComponent } from './requirements-calendar.component';
+import {
+  CALENDAR_VIEW_STORAGE_KEY,
+  readCalendarView,
+  RequirementsCalendarComponent,
+} from './requirements-calendar.component';
 
 const viewButton = (element: HTMLElement, label: string) =>
   Array.from(element.querySelectorAll<HTMLButtonElement>('[aria-label="Calendar view"] button')).find((button) =>
@@ -24,6 +28,7 @@ describe('RequirementsCalendarComponent', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
+    localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, 'due');
     TestBed.configureTestingModule({
       imports: [RequirementsCalendarComponent],
       providers: [
@@ -45,6 +50,21 @@ describe('RequirementsCalendarComponent', () => {
     http.verify();
     localStorage.clear();
     TestBed.resetTestingModule();
+  });
+
+  it('opens on Month by default and remembers the chosen view', () => {
+    localStorage.clear();
+    expect(readCalendarView()).toBe('month');
+    const fixture = TestBed.createComponent(RequirementsCalendarComponent);
+    fixture.detectChanges();
+    http.expectOne('/api/users-on-programs/user/requirements').flush([]);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+    expect(viewButton(element, 'Month').getAttribute('aria-pressed')).toBe('true');
+    viewButton(element, 'Coming up').click();
+    fixture.detectChanges();
+    expect(localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY)).toBe('due');
+    expect(readCalendarView()).toBe('due');
   });
 
   it('shows sessions in Coming up, the next-session banner and the month view', () => {

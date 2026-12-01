@@ -53,6 +53,26 @@ describe('ProgramsStore inline editing', () => {
     expect(closeAll).not.toHaveBeenCalled();
   });
 
+  it('sends the partner with a new program', () => {
+    const onCreated = jest.fn();
+    store.addProgram({
+      partnerId: 'partner-1',
+      name: 'Fall savers',
+      description: '',
+      startDate: null,
+      months: 6,
+      workshops: [],
+      setup: {} as never,
+      templateId: null,
+      onCreated,
+    });
+    const request = http.expectOne('/api/programs/partner/partner-1');
+    expect(request.request.body).toMatchObject({ partnerId: 'partner-1', name: 'Fall savers', months: 6 });
+    expect(request.request.body.onCreated).toBeUndefined();
+    request.flush({ id: 'program-2', name: 'Fall savers' });
+    expect(onCreated).toHaveBeenCalled();
+  });
+
   it('preserves the saved program after an error and permits retry', () => {
     store.patchProgram({ id: 'program-1', name: 'Updated', keepOpen: true });
     http.expectOne('/api/programs/program-1').flush({}, { status: 500, statusText: 'Server error' });
