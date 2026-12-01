@@ -37,6 +37,10 @@ describe('ParticipantRequirementsStore', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => {
+    http
+      .match('/api/programs/sessions/calendar')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush([]));
     http.verify();
     localStorage.clear();
     user.set({ id: 'user-1' });
