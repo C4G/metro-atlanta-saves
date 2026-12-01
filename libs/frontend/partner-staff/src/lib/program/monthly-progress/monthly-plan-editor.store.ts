@@ -1,3 +1,4 @@
+import type { MonthDates } from '@mas/models';
 import { formatDate } from '@angular/common';
 import { computed, inject, LOCALE_ID } from '@angular/core';
 import {
@@ -88,7 +89,9 @@ export const REMINDER_OPTIONS: { value: number | null; label: string }[] = [
 export const reminderLabel = (reminder: number | null) =>
   reminder === 1 ? 'Reminder 1 day before' : reminder === 7 ? 'Reminder 7 days before' : '';
 
-export const monthRange = (startDate: Date | string | null | undefined, month: number) => {
+export const monthRange = (startDate: Date | string | null | undefined, month: number, monthDates?: MonthDates[]) => {
+  const saved = monthDates?.[month - 1];
+  if (saved) return { min: saved.start, max: saved.end };
   if (!startDate) return null;
   const start = new Date(startDate);
   const first = new Date(start.getFullYear(), start.getMonth() + month - 1, start.getDate());
@@ -143,7 +146,7 @@ export const MonthlyPlanEditorStore = signalStore(
         canGoLater: computed(() => windowStart() + VISIBLE_TABS <= months()),
         month: computed(() => {
           const n = selected();
-          const range = n ? monthRange(review.data()?.startDate, n) : null;
+          const range = n ? monthRange(review.data()?.startDate, n, review.data()?.monthDates) : null;
           return {
             n,
             label: n ? `Month ${n}` : 'Anytime',

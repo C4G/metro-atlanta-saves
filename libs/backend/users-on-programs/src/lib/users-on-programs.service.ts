@@ -3,7 +3,16 @@ import { MailService } from '@mas/backend-mail';
 import { RequirementRemindersService } from '@mas/backend-requirements';
 import { PrismaService } from '@mas/backend-prisma';
 import { formatCurrency, imageAbsPath, imageRelPath } from '@mas/backend-shared';
-import { FINAL_STAGE, payoutStages, resolveSetup, UserFull, UsersOnProgramsWithName } from '@mas/models';
+import {
+  DEFAULT_SESSION_TIME_ZONE,
+  FINAL_STAGE,
+  monthDatesFor,
+  payoutStages,
+  resolveSetup,
+  UserFull,
+  UsersOnProgramsWithName,
+  zonedDateInput,
+} from '@mas/models';
 import {
   BadRequestException,
   ConflictException,
@@ -159,7 +168,7 @@ export class UsersOnProgramsService {
     const [program, requirements, enrollments] = await Promise.all([
       this.prisma.program.findUnique({
         where: { id: programId },
-        select: { startDate: true, checkpointNames: { select: { name: true } } },
+        select: { startDate: true, monthDates: true, checkpointNames: { select: { name: true } } },
       }),
       this.prisma.requirement.findMany({
         where: { programId },
@@ -212,6 +221,11 @@ export class UsersOnProgramsService {
       .sort((a, b) => a.number - b.number);
     return {
       startDate: program?.startDate ?? null,
+      monthDates: monthDatesFor(
+        program?.startDate ? zonedDateInput(program.startDate, DEFAULT_SESSION_TIME_ZONE) : null,
+        months.length ? months[months.length - 1].number : 0,
+        program?.monthDates,
+      ),
       months,
       requirements,
       participants: enrollments.map(({ user: { requirementCompletions, checkpoints, ...user } }) => ({

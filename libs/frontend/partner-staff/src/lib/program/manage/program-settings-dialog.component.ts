@@ -5,10 +5,19 @@ import { MatIcon } from '@angular/material/icon';
 import { AuthStore } from '@mas/frontend-shared-auth';
 import { DateInputComponent, RichTextEditorComponent, SpinnerComponent } from '@mas/frontend-shared-components';
 import { PartnersStore, ProgramsStore, TaskReviewStore } from '@mas/frontend-shared-data-access';
-import { ProgramSetup, resolveSetup } from '@mas/models';
+import {
+  daysBetween,
+  MonthDates,
+  monthDatesFor,
+  monthDatesProblem,
+  ProgramSetup,
+  resolveSetup,
+  savedMonthDates,
+  shiftMonthDates,
+} from '@mas/models';
 import { htmlToText } from '@mas/frontend-shared-util';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
-import { programEndLabel } from '../../programs/new-program/new-program-dialog.component';
+import { MonthDatesEditorComponent, shortDate } from '../setup/month-dates-editor.component';
 import { SetupEditorComponent } from '../setup/setup-editor.component';
 import { SetupSummaryComponent } from '../setup/setup-summary.component';
 import { WorkshopsEditorComponent } from '../setup/workshops-editor.component';
@@ -29,6 +38,7 @@ export const setupChanged = (before: ProgramSetup, after: ProgramSetup) =>
   imports: [
     DateInputComponent,
     MatIcon,
+    MonthDatesEditorComponent,
     ReactiveFormsModule,
     RichTextEditorComponent,
     SetupEditorComponent,
@@ -125,7 +135,7 @@ export const setupChanged = (before: ProgramSetup, after: ProgramSetup) =>
               <p class="text-xs" [class]="form.value.startDate ? 'text-ink-muted' : 'text-warn-ink'">
                 {{
                   form.value.startDate
-                    ? 'Month 1 begins on the start date.'
+                    ? 'Month 1 starts on the start date.'
                     : 'Add a start date so Tasks review knows the current month.'
                 }}
               </p>
@@ -165,6 +175,12 @@ export const setupChanged = (before: ProgramSetup, after: ProgramSetup) =>
               <p class="text-xs text-ink-muted">The graduation payout moves with the last month.</p>
             </div>
           </div>
+          <mas-month-dates-editor
+            [dates]="monthDates()"
+            [custom]="!!customDates()"
+            [problem]="monthDatesProblem()"
+            (valueChange)="customDates.set($event)"
+          />
           <div class="flex flex-col gap-1.5">
             <span id="settings-workshops" [class]="labelClass">Workshops</span>
             <mas-workshops-editor
@@ -215,7 +231,7 @@ export const setupChanged = (before: ProgramSetup, after: ProgramSetup) =>
           windowFooter
           type="button"
           [class]="solidClass"
-          [disabled]="form.invalid || programs.programSaving()"
+          [disabled]="form.invalid || !!monthDatesProblem() || programs.programSaving()"
           (click)="saveDetails()"
         >
           @if (programs.programSaving()) {
@@ -274,7 +290,14 @@ export class ProgramSettingsDialogComponent {
     description: this.program?.description ?? '',
   });
   private readonly startValue = signal(this.form.controls.startDate.value);
-  readonly endLabel = computed(() => programEndLabel(this.startValue(), this.months(), this.locale));
+  private readonly savedDates = savedMonthDates(this.program?.monthDates);
+  readonly customDates = signal<MonthDates[] | null>(this.savedDates.length ? this.savedDates : null);
+  readonly monthDates = computed(() => monthDatesFor(this.startValue() || null, this.months(), this.customDates()));
+  readonly monthDatesProblem = computed(() => (this.customDates() ? monthDatesProblem(this.monthDates()) : null));
+  readonly endLabel = computed(() => {
+    const last = this.monthDates().at(-1);
+    return last ? `Ends ${shortDate(last.end, this.locale)}` : '';
+  });
 
   readonly partnerOptions = computed(() => {
     const current = this.program?.partnerId
@@ -286,11 +309,16 @@ export class ProgramSettingsDialogComponent {
 
   constructor() {
     if (this.isAdmin() && !this.partners.partners().length) this.partners.getPartners();
-    this.form.controls.startDate.valueChanges.subscribe((value) => this.startValue.set(value));
+    this.form.controls.startDate.valueChanges.subscribe((value) => {
+      const previous = this.startValue();
+      const custom = this.customDates();
+      if (custom && previous && value) this.customDates.set(shiftMonthDates(custom, daysBetween(previous, value)));
+      this.startValue.set(value);
+    });
   }
 
   saveDetails(): void {
-    if (this.form.invalid || !this.program) return;
+    if (this.form.invalid || this.monthDatesProblem() || !this.program) return;
     const { name, partnerId, startDate, description } = this.form.getRawValue();
     const id = this.program.id;
     this.programs.patchProgram({
@@ -301,6 +329,7 @@ export class ProgramSettingsDialogComponent {
       description: htmlToText(description) ? description : null,
       workshops: this.workshops(),
       ...(this.months() !== this.savedMonths && { months: this.months() }),
+      ...(this.customDates() ? { monthDates: this.monthDates() } : this.savedDates.length ? { monthDates: null } : {}),
       keepOpen: true,
       onSaved: () => {
         this.programs.getProgram(id);

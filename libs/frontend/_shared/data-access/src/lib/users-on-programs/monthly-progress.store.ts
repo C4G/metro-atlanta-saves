@@ -100,7 +100,10 @@ export const MonthlyProgressStore = signalStore(
       );
       const currentMonth = computed(() =>
         Math.min(
-          Math.max(monthOfProgram(programsStore.program()?.startDate, new Date()), 1),
+          Math.max(
+            monthOfProgram(programsStore.program()?.startDate, new Date(), programsStore.program()?.monthDates),
+            1,
+          ),
           Math.max(numbered().length, 1),
         ),
       );

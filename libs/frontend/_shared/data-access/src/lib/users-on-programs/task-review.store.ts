@@ -137,7 +137,10 @@ export const TaskReviewStore = signalStore(
   withComputed(({ data }, locale = inject(LOCALE_ID)) => {
     const months = computed(() => data()?.months ?? []);
     const currentMonth = computed(() =>
-      Math.min(Math.max(monthOfProgram(data()?.startDate ?? null, new Date()), 1), Math.max(months().length, 1)),
+      Math.min(
+        Math.max(monthOfProgram(data()?.startDate ?? null, new Date(), data()?.monthDates), 1),
+        Math.max(months().length, 1),
+      ),
     );
     const rows = computed(() => {
       const review = data();

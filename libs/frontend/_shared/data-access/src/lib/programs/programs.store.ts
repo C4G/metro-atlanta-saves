@@ -8,7 +8,7 @@ import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import type { CheckpointName, Enrollment, Program } from '@mas/prisma-client/browser';
-import { ProgramSetup } from '@mas/models';
+import { MonthDates, ProgramSetup } from '@mas/models';
 import { debounceTime, distinctUntilChanged, exhaustMap, pipe, switchMap } from 'rxjs';
 
 export type NewProgram = {
@@ -22,7 +22,10 @@ export type NewProgram = {
   templateId: string | null;
 };
 
-export type ProgramDetailsPatch = Partial<Program> & { months?: number };
+export type ProgramDetailsPatch = Omit<Partial<Program>, 'monthDates'> & {
+  months?: number;
+  monthDates?: MonthDates[] | null;
+};
 
 export type ProgramCardStatus = 'active' | 'archived' | 'open' | 'closed';
 
