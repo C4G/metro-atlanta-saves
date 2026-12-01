@@ -22,6 +22,8 @@ export const SEGMENT_BUTTON = `flex min-h-8 items-center justify-center gap-1.5 
 
 export const FIELD = `min-h-10 w-full rounded-xl border border-brand/25 bg-surface-raised/70 px-3 text-sm text-ink outline-none transition-colors placeholder:text-ink-subtle hover:border-brand/70 focus:border-brand/70 focus:bg-surface-raised focus-visible:ring-2 focus-visible:ring-brand`;
 
+export const FIELD_TALL = FIELD.replace('min-h-10', 'min-h-11');
+
 export const LABEL = 'text-xs font-bold text-ink-muted';
 
 export const ROW = 'rounded-xl border border-brand/25 bg-surface-raised/70';

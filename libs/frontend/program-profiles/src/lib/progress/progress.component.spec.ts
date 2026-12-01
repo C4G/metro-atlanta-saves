@@ -34,7 +34,15 @@ describe('ProgressComponent', () => {
         provideHttpClientTesting(),
         { provide: MatSnackBar, useValue: { open: jest.fn() } },
         { provide: ActivatedRoute, useValue: { fragment } },
-        { provide: AuthStore, useValue: { user: signal({ id: 'user-1' }), isAdmin: signal(false) } },
+        {
+          provide: AuthStore,
+          useValue: {
+            user: signal({ id: 'user-1' }),
+            isAdmin: signal(false),
+            isStaff: signal(false),
+            fullName: signal('Brianna Lee'),
+          },
+        },
         { provide: ProgramsStore, useValue: { program: signal({ startDate: start.toISOString() }) } },
         {
           provide: UsersOnProgramsStore,

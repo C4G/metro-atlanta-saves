@@ -1,10 +1,29 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { MainNavStore } from '@mas/frontend-shared-data-access';
 
 const TAB_CLASS =
   'flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg border border-transparent px-3 text-xs font-bold text-ink-muted transition-colors hover:border-brand/40 hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-[current=page]:border-brand/70 aria-[current=page]:bg-surface-raised aria-[current=page]:text-brand-strong';
+
+export const PROGRAM_TABS_STORAGE_KEY = 'mas-program-tabs-collapsed';
+
+export const readProgramTabsExpanded = (): boolean => {
+  try {
+    return localStorage.getItem(PROGRAM_TABS_STORAGE_KEY) !== 'true';
+  } catch {
+    return true;
+  }
+};
+
+const writeProgramTabsExpanded = (expanded: boolean) => {
+  try {
+    if (expanded) localStorage.removeItem(PROGRAM_TABS_STORAGE_KEY);
+    else localStorage.setItem(PROGRAM_TABS_STORAGE_KEY, 'true');
+  } catch {
+    return;
+  }
+};
 
 @Component({
   selector: 'mas-program-tabs',
@@ -49,14 +68,10 @@ const TAB_CLASS =
 export class ProgramTabsComponent {
   readonly mainNavStore = inject(MainNavStore);
   readonly tabClass = TAB_CLASS;
-  readonly expanded = signal(false);
+  readonly expanded = signal(readProgramTabsExpanded());
+  readonly saveExpanded = effect(() => writeProgramTabsExpanded(this.expanded()));
   readonly current = computed(
     () => this.mainNavStore.currentProgramPage() ?? this.mainNavStore.programPages()[0] ?? null,
   );
   readonly others = computed(() => this.mainNavStore.programPages().filter(({ key }) => key !== this.current()?.key));
-
-  readonly collapseOnPageChange = effect(() => {
-    this.current();
-    untracked(() => this.expanded.set(false));
-  });
 }

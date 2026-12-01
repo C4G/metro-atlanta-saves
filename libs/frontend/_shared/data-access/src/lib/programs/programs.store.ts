@@ -449,7 +449,7 @@ export const ProgramsStore = signalStore(
         pipe(
           exhaustMap(({ onCreated, partnerId, ...program }) => {
             patchState(store, { programSaving: true });
-            return http.post<Program>(`${BASE_URL}/partner/${partnerId}`, program).pipe(
+            return http.post<Program>(`${BASE_URL}/partner/${partnerId}`, { ...program, partnerId }).pipe(
               tapResponse({
                 next: (created) => {
                   patchState(store, (state) => ({ programs: [...state.programs, created] }));

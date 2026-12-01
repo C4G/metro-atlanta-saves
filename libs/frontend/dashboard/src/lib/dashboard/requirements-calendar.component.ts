@@ -1,7 +1,7 @@
 import { DOCUMENT, formatDate, NgClass, NgTemplateOutlet } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, LOCALE_ID, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { CalendarSessionItem, CalendarTask, ParticipantRequirementsStore } from '@mas/frontend-shared-data-access';
 import { RouterLink } from '@angular/router';
@@ -71,6 +71,26 @@ const PROGRAM_MENU_POSITIONS: ConnectedPosition[] = [
 ];
 
 import { NextSessionBannerComponent, SessionTicketComponent, SpinnerComponent } from '@mas/frontend-shared-components';
+
+export type CalendarView = 'due' | 'month';
+
+export const CALENDAR_VIEW_STORAGE_KEY = 'mas-calendar-view';
+
+export const readCalendarView = (): CalendarView => {
+  try {
+    return localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY) === 'due' ? 'due' : 'month';
+  } catch {
+    return 'month';
+  }
+};
+
+const writeCalendarView = (view: CalendarView) => {
+  try {
+    localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, view);
+  } catch {
+    return;
+  }
+};
 
 @Component({
   selector: 'mas-requirements-calendar',
@@ -803,7 +823,8 @@ export class RequirementsCalendarComponent {
   readonly weekdays = DAYS;
   readonly today = new Date();
   readonly dueSoonDays = DUE_SOON_DAYS;
-  readonly view = signal<'due' | 'month'>('due');
+  readonly view = signal<CalendarView>(readCalendarView());
+  readonly saveView = effect(() => writeCalendarView(this.view()));
   readonly focusedTaskId = signal<string | null>(null);
   readonly todayHeading = formatDate(this.today, 'EEEE, MMMM d', this.locale);
   readonly dueOffset = signal(0);

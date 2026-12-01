@@ -19,6 +19,8 @@ import { MatIcon } from '@angular/material/icon';
 import { MATERIAL_KINDS, MaterialKind, ProgramMaterialView, ProgramSetup, resolveSetup } from '@mas/models';
 import { MatDialog } from '@angular/material/dialog';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthStore } from '@mas/frontend-shared-auth';
+import { openCoordinatorDialog } from '../program-profile/coordinator-dialog.component';
 import {
   LoaderComponent,
   materialIcon,
@@ -112,7 +114,17 @@ const FIELD_CLASS =
           <mas-next-session-banner [session]="session" [now]="now" />
         }
         <mas-section-panel heading="Monthly progress" headingId="months-heading">
-          <div panelActions class="flex items-center gap-2">
+          <div panelActions class="flex flex-wrap items-center justify-end gap-2">
+            @if (!auth.isStaff()) {
+              <button
+                type="button"
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-brand/40 px-2.5 text-xs font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                (click)="emailCoordinator()"
+              >
+                <mat-icon class="mas-icon-sm" aria-hidden="true">mail</mat-icon>
+                Email your coordinator
+              </button>
+            }
             <button
               type="button"
               class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-brand/40 px-2.5 text-xs font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-default disabled:opacity-45"
@@ -588,6 +600,16 @@ export default class ProgressComponent {
   readonly sessionsStore = inject(ProgramSessionsStore);
   readonly materialsStore = inject(ProgramMaterialsStore);
   private readonly dialog = inject(MatDialog);
+  readonly auth = inject(AuthStore);
+
+  emailCoordinator(): void {
+    const program = this.programsStore.program();
+    openCoordinatorDialog(this.dialog, {
+      programId: this.id(),
+      programName: program?.id === this.id() ? program.name : 'Your program',
+      participantName: this.auth.fullName(),
+    });
+  }
   readonly materialIcon = materialIcon;
   readonly materialMeta = materialMeta;
   readonly kindLabel = (kind: MaterialKind) => MATERIAL_KINDS.find(({ value }) => value === kind)?.label ?? 'Open';
