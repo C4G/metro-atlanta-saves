@@ -36,6 +36,8 @@ model User {
   writtenCheckins         ParticipantCheckin[]    @relation("CheckinAuthor")
   createdMaterials        ProgramMaterial[]       @relation("MaterialAuthor")
   materialViews           MaterialView[]          @relation("MaterialViewer")
+  sentProgramEmails       ProgramEmail[]          @relation("EmailSender")
+  receivedProgramEmails   ProgramEmailRecipient[] @relation("EmailRecipient")
 
   @@map("users")
 }

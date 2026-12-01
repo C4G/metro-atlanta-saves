@@ -26,6 +26,7 @@ model Program {
   workshopAttendance WorkshopAttendance[]
   checkins         ParticipantCheckin[]
   materials        ProgramMaterial[]
+  emails           ProgramEmail[]
 
   @@map("programs")
 }
