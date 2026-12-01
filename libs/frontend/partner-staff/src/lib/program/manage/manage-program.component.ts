@@ -1,17 +1,30 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ConnectedPosition } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, effect, inject, Injector, input, untracked } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
+import { AuthStore } from '@mas/frontend-shared-auth';
 import { LoaderComponent, SectionPanelComponent, SpinnerComponent } from '@mas/frontend-shared-components';
 import {
   AlliesOnProgramsStore,
+  ProgramEmailsStore,
   ProgramsStore,
   TaskReviewStore,
   UsersOnProgramsStore,
 } from '@mas/frontend-shared-data-access';
-import { UsersOnProgramsWithName } from '@mas/models';
+import { participantMailto, ProgramEmailView, UsersOnProgramsWithName } from '@mas/models';
 import { openMonthlyPlan } from '../monthly-progress/monthly-plan-dialog.component';
 import { ConfirmWindowComponent, ConfirmWindowData } from '../ui/confirm-window.component';
 import { openWindow } from '../ui/open-window';
@@ -31,6 +44,7 @@ import {
   SEGMENT_BUTTON,
 } from '../ui/staff-ui';
 import { AddPeopleDialogComponent } from './add-people-dialog.component';
+import { EmailParticipantsDialogComponent, SentEmailDialogComponent } from './email-participants-dialog.component';
 import { EditParticipantData, EditParticipantDialogComponent } from './edit-participant-dialog.component';
 import { ManageProgramStore } from './manage-program.store';
 import { openPaymentWindow } from './payment-windows';
@@ -57,13 +71,14 @@ type Person = {
     CdkMenu,
     CdkMenuItem,
     CdkMenuTrigger,
+    DatePipe,
     LoaderComponent,
     MatIcon,
     RouterLink,
     SectionPanelComponent,
     SpinnerComponent,
   ],
-  providers: [ManageProgramStore, ProgramDocumentsStore],
+  providers: [ManageProgramStore, ProgramDocumentsStore, ProgramEmailsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -159,6 +174,12 @@ type Person = {
               <mat-icon class="mas-icon-md text-ink-muted" aria-hidden="true">edit</mat-icon>
               Edit details
             </button>
+          }
+          @if (person.email) {
+            <a cdkMenuItem [class]="menuItemClass" [href]="mailtoFor(person)">
+              <mat-icon class="mas-icon-md text-ink-muted" aria-hidden="true">mail</mat-icon>
+              Email {{ firstNameOf(person.name) }}
+            </a>
           }
           @if (person.isParticipant) {
             <button type="button" cdkMenuItem [class]="menuItemClass" (cdkMenuItemTriggered)="openPayment(person)">
@@ -328,6 +349,74 @@ type Person = {
           </div>
         </mas-section-panel>
 
+        <mas-section-panel heading="Emails" headingId="emails-heading">
+          <button
+            panelActions
+            type="button"
+            [class]="controlSmClass"
+            [disabled]="!review.participantRows().length"
+            (click)="writeEmail()"
+          >
+            <mat-icon class="mas-icon-sm" aria-hidden="true">edit</mat-icon>
+            Write email
+          </button>
+          <div class="p-4 sm:p-5">
+            @if (emails.loading() && !emails.emails().length) {
+              <p role="status" class="flex items-center gap-2 text-sm text-ink-muted">
+                <mas-spinner class="text-brand" />
+                Loading emails
+              </p>
+            } @else if (emails.loadFailed()) {
+              <p role="alert" class="text-sm text-danger">We could not load sent emails.</p>
+            } @else {
+              <ul class="flex flex-col gap-2" aria-label="Sent emails">
+                @for (email of recentEmails(); track email.id) {
+                  <li>
+                    <button
+                      type="button"
+                      [class]="
+                        rowClass +
+                        ' flex w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:border-brand/70 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand'
+                      "
+                      [attr.aria-label]="'View email: ' + email.subject"
+                      (click)="viewEmail(email)"
+                    >
+                      <span class="min-w-0 flex-1">
+                        <span class="block truncate text-sm font-bold">{{ email.subject }}</span>
+                        <span class="block truncate text-xs text-ink-muted">
+                          {{ email.groupLabel }} · {{ email.recipientCount }}
+                          {{ email.recipientCount === 1 ? 'person' : 'people' }} ·
+                          {{ email.createdAt | date: 'MMM d' }}
+                        </span>
+                      </span>
+                      <mat-icon class="mas-icon-sm shrink-0 text-ink-muted" aria-hidden="true">chevron_right</mat-icon>
+                    </button>
+                  </li>
+                } @empty {
+                  <li class="flex flex-col items-center gap-1.5 py-3 text-center">
+                    <span [class]="iconTileClass" aria-hidden="true">
+                      <mat-icon class="mas-icon-sm">mail</mat-icon>
+                    </span>
+                    <span class="text-sm font-bold">No emails sent yet</span>
+                    <span class="text-xs text-ink-muted">
+                      Email everyone, or just the people below goal or missing a receipt.
+                    </span>
+                  </li>
+                }
+              </ul>
+              @if (emails.emails().length > recentEmails().length) {
+                <button
+                  type="button"
+                  class="mt-2 min-h-9 rounded-lg text-xs font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  (click)="showAllEmails.set(true)"
+                >
+                  Show all {{ emails.emails().length }} emails
+                </button>
+              }
+            }
+          </div>
+        </mas-section-panel>
+
         <mas-section-panel heading="Documents" headingId="documents-heading">
           <label panelActions [class]="controlSmClass + ' cursor-pointer focus-within:ring-2 focus-within:ring-brand'">
             @if (documents.uploading()) {
@@ -444,6 +533,8 @@ export default class ManageProgramComponent {
   readonly participants = inject(UsersOnProgramsStore);
   readonly programs = inject(ProgramsStore);
   readonly review = inject(TaskReviewStore);
+  readonly emails = inject(ProgramEmailsStore);
+  private readonly auth = inject(AuthStore);
   private readonly allies = inject(AlliesOnProgramsStore);
   private readonly dialog = inject(MatDialog);
   private readonly injector = inject(Injector);
@@ -472,8 +563,43 @@ export default class ManageProgramComponent {
       this.allies.getAllies();
       this.programs.getEnrollments(id);
       this.documents.load(id);
+      this.emails.load(id);
     });
   });
+
+  readonly showAllEmails = signal(false);
+  readonly recentEmails = computed(() =>
+    this.showAllEmails() ? this.emails.emails() : this.emails.emails().slice(0, 3),
+  );
+
+  firstNameOf(name: string): string {
+    return name.split(' ')[0] || name;
+  }
+
+  mailtoFor(person: { name: string; email: string }): string {
+    return participantMailto(
+      person.email,
+      this.firstNameOf(person.name),
+      this.programs.programName(),
+      this.auth.fullName(),
+    );
+  }
+
+  writeEmail(): void {
+    openWindow(this.dialog, EmailParticipantsDialogComponent, {
+      width: '40rem',
+      labelledBy: 'email-participants-heading',
+      injector: this.injector,
+    });
+  }
+
+  viewEmail(email: ProgramEmailView): void {
+    openWindow<SentEmailDialogComponent, ProgramEmailView>(this.dialog, SentEmailDialogComponent, {
+      width: '36rem',
+      labelledBy: 'sent-email-heading',
+      data: email,
+    });
+  }
 
   addPeople(): void {
     this.store.startAdding();
