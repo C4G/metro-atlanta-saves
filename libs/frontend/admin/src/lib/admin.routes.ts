@@ -20,6 +20,17 @@ export const adminRoutes: Route[] = [
         },
       },
       {
+        path: 'program-templates',
+        loadComponent: () => import('@mas/frontend-partner-staff').then((m) => m.ProgramTemplatesComponent),
+        resolve: [seoResolver],
+        data: {
+          seo: {
+            title: `Program templates ${TITLE_SUFFIX}`,
+            description: 'Saved program setups admins can start new programs from.',
+          },
+        },
+      },
+      {
         path: 'users',
         loadComponent: () => import('./users/users.component'),
         resolve: [seoResolver],

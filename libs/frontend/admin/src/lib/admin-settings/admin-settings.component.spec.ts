@@ -22,7 +22,8 @@ describe('AdminSettingsComponent', () => {
 
     expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Admin');
     expect(fixture.nativeElement.querySelectorAll('section[aria-labelledby]')).toHaveLength(5);
-    expect(fixture.nativeElement.querySelectorAll('a')).toHaveLength(11);
+    expect(fixture.nativeElement.querySelectorAll('a')).toHaveLength(12);
+    expect(fixture.nativeElement.querySelector('a[href="/admin/program-templates"]')).not.toBeNull();
   });
 
   it('gives every group panel its own search and marks the C4G tools as internal', () => {
@@ -48,7 +49,7 @@ describe('AdminSettingsComponent', () => {
 
     expect(content.querySelectorAll('a')).toHaveLength(1);
     expect(content.querySelector('a')?.getAttribute('href')).toBe('/admin/blogs');
-    expect(fixture.nativeElement.querySelectorAll('a')).toHaveLength(7);
+    expect(fixture.nativeElement.querySelectorAll('a')).toHaveLength(8);
 
     input.value = 'not a real admin tool';
     input.dispatchEvent(new Event('input'));

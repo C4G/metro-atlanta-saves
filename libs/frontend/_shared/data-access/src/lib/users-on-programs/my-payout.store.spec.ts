@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { LOCALE_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MyPayout } from '@mas/models';
+import { DEFAULT_PROGRAM_SETUP, MyPayout } from '@mas/models';
 import { MonthlyProgressStore } from './monthly-progress.store';
 import { myPayoutStatus, MyPayoutStore } from './my-payout.store';
 
@@ -14,14 +14,21 @@ const paid: MyPayout['payment'] = {
   paidBy: 'Frontline Housing',
   proofName: 'check.jpg',
   proofType: 'image/jpeg',
+  stage: 'final',
 };
 
 describe('myPayoutStatus', () => {
   it('follows the goal until the payment is recorded', () => {
-    expect(myPayoutStatus({ savingsGoal: 1000, payment: null }, 820)).toBe('saving');
-    expect(myPayoutStatus({ savingsGoal: 1000, payment: null }, 1000)).toBe('ready');
-    expect(myPayoutStatus({ savingsGoal: null, payment: paid }, 0)).toBe('paid');
-    expect(myPayoutStatus({ savingsGoal: null, payment: null }, 5000)).toBeNull();
+    const payout = (savingsGoal: number | null, payment: MyPayout['payment']): MyPayout => ({
+      savingsGoal,
+      payment,
+      payments: payment ? [payment] : [],
+      setup: DEFAULT_PROGRAM_SETUP,
+    });
+    expect(myPayoutStatus(payout(1000, null), 820)).toBe('saving');
+    expect(myPayoutStatus(payout(1000, null), 1000)).toBe('ready');
+    expect(myPayoutStatus(payout(null, paid), 0)).toBe('paid');
+    expect(myPayoutStatus(payout(null, null), 5000)).toBeNull();
   });
 });
 
@@ -50,6 +57,31 @@ describe('MyPayoutStore', () => {
   afterEach(() => {
     http.verify();
     TestBed.resetTestingModule();
+  });
+
+  it('lists payouts along the way, marking the ones already paid', () => {
+    http.expectOne(url).flush({
+      savingsGoal: 500,
+      payment: null,
+      payments: [{ ...paid, id: 'payment-2', amount: 200, stage: 'month-2' }],
+      setup: {
+        ...DEFAULT_PROGRAM_SETUP,
+        savingsDestination: 'brokerage',
+        midPayouts: [{ month: 2, amount: 200, proof: true }],
+        creditBonusPayment: 'separate',
+      },
+    });
+    expect(store.view()?.brokerage).toBe(true);
+    expect(store.view()?.milestones).toEqual([
+      {
+        key: 'month-2',
+        label: 'After month 2',
+        amountLabel: '$200',
+        paymentId: 'payment-2',
+        paidOnLabel: 'Nov 12, 2026',
+      },
+      { key: 'credit-bonus', label: 'Credit bonus', amountLabel: '$100', paymentId: null, paidOnLabel: '' },
+    ]);
   });
 
   it('shows how far the participant is from the goal', () => {

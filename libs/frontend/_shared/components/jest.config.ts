@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: '@mas/frontend-shared-components',
   preset: '../../../../jest.preset.js',

@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'frontend-shared-auth',
   preset: '../../../../jest.preset.js',

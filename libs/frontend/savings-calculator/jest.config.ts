@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'frontend-savings-calculator',
   preset: '../../../jest.preset.js',

@@ -13,8 +13,8 @@ import {
 } from '@mas/frontend-shared-components';
 import { type DirectorySection, ProgramsStore } from '@mas/frontend-shared-data-access';
 import { type Program } from '@mas/prisma-client/browser';
-import { AddProgramComponent } from './ui/add-program/add-program.component';
-import { CloneDialogComponent } from './ui/program-actions/clone-dialog/clone-dialog.component';
+import { openWindow } from '../program/ui/open-window';
+import { NewProgramDialogComponent } from './new-program/new-program-dialog.component';
 
 export const DIRECTORY_TONES: Record<DirectorySection, ActionCardTone> = {
   active: 'brand',
@@ -64,7 +64,7 @@ const PROGRAM_MENU_POSITIONS: ConnectedPosition[] = [
                   (input)="updateSearch(group.key, $event)"
                 />
               </label>
-              @if (group.key === 'active') {
+              @if (group.key === 'active' && isAdmin()) {
                 <button
                   type="button"
                   class="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-brand/70 bg-surface-raised px-2.5 text-sm font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:px-3"
@@ -101,17 +101,6 @@ const PROGRAM_MENU_POSITIONS: ConnectedPosition[] = [
                     >
                       <mat-icon class="mas-icon-md" aria-hidden="true">more_horiz</mat-icon>
                     </button>
-                    @if (card.isTemplate) {
-                      <button
-                        cardActions
-                        type="button"
-                        class="flex min-h-10 items-center justify-center rounded-xl border border-brand/55 px-4 text-xs font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                        [attr.aria-label]="'Clone ' + card.program.name"
-                        (click)="openCloneDialog(card.program)"
-                      >
-                        Clone
-                      </button>
-                    }
                   </mas-action-card>
                 }
               </div>
@@ -154,6 +143,7 @@ export default class ProgramsComponent {
   private readonly authStore = inject(AuthStore);
   private readonly dialog = inject(MatDialog);
   readonly programsStore = inject(ProgramsStore);
+  readonly isAdmin = this.authStore.isAdmin;
   readonly tones = DIRECTORY_TONES;
   readonly menuPositions = PROGRAM_MENU_POSITIONS;
 
@@ -175,23 +165,8 @@ export default class ProgramsComponent {
     });
   }
 
-  openCloneDialog(program: Program): void {
-    this.dialog.open(CloneDialogComponent, {
-      data: {
-        id: program.id,
-        name: program.name,
-        onYesClick: (name: string) => this.programsStore.cloneProgram([program.id, name]),
-      },
-      maxWidth: 'calc(100vw - 2rem)',
-      width: '30rem',
-    });
-  }
-
   openCreateDialog(): void {
-    this.dialog.open(AddProgramComponent, {
-      maxWidth: 'calc(100vw - 2rem)',
-      width: '44rem',
-    });
+    openWindow(this.dialog, NewProgramDialogComponent, { width: '60rem', labelledBy: 'new-program-heading' });
   }
 
   updateSearch(section: DirectorySection, event: Event): void {

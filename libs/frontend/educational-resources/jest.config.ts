@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'frontend-educational-resources',
   preset: '../../../jest.preset.js',
