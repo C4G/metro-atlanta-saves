@@ -1,32 +1,34 @@
 model Program {
-  id               String               @id @default(uuid())
-  createdAt        DateTime             @default(now())
-  updatedAt        DateTime             @default(now())
-  name             String
-  isTemplate       Boolean              @default(false)
-  Requirement      Requirement[]
-  UsersOnPrograms  UsersOnPrograms[]
-  alliesOnPrograms AlliesOnPrograms[]
-  partner          Partner              @relation(fields: [partnerId], references: [id])
-  partnerId        String
-  description      String?
-  startDate        DateTime?
-  endDate          DateTime?
-  savingsGoal      Float?
-  checkpointNames  CheckpointName[]
-  enrollment       Enrollment[]
-  Image            Image[]
-  discussionBoards DiscussionBoard[]
-  payments         ParticipantPayment[]
-  sessions         ProgramSession[]
-  setup            Json?
-  workshops        String[]             @default([])
-  template         ProgramTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  templateId       String?
-  workshopAttendance WorkshopAttendance[]
-  checkins         ParticipantCheckin[]
-  materials        ProgramMaterial[]
-  emails           ProgramEmail[]
+  id                     String                  @id @default(uuid())
+  createdAt              DateTime                @default(now())
+  updatedAt              DateTime                @default(now())
+  name                   String
+  isTemplate             Boolean                 @default(false)
+  Requirement            Requirement[]
+  UsersOnPrograms        UsersOnPrograms[]
+  alliesOnPrograms       AlliesOnPrograms[]
+  partner                Partner                 @relation(fields: [partnerId], references: [id])
+  partnerId              String
+  description            String?
+  startDate              DateTime?
+  endDate                DateTime?
+  savingsGoal            Float?
+  checkpointNames        CheckpointName[]
+  enrollment             Enrollment[]
+  Image                  Image[]
+  discussionBoards       DiscussionBoard[]
+  payments               ParticipantPayment[]
+  sessions               ProgramSession[]
+  setup                  Json?
+  workshops              String[]                @default([])
+  template               ProgramTemplate?        @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  templateId             String?
+  workshopAttendance     WorkshopAttendance[]
+  checkins               ParticipantCheckin[]
+  materials              ProgramMaterial[]
+  emails                 ProgramEmail[]
+  checkpoints            Checkpoint[]
+  requirementCompletions RequirementCompletion[]
 
   @@map("programs")
 }

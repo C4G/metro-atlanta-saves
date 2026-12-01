@@ -24,11 +24,15 @@ export class CheckpointsService {
       where: { userId_programId: { userId, programId } },
       select: {
         program: { select: { checkpointNames: { orderBy: [{ sequence: 'asc' }, { name: 'asc' }] } } },
-        checkpoints: { include: { images: true }, orderBy: { updatedAt: 'desc' } },
       },
     });
     if (!enrollment) throw new ForbiddenException('You can only view progress for programs you are enrolled in.');
-    return { checkpointNames: enrollment.program.checkpointNames, checkpoints: enrollment.checkpoints };
+    const checkpoints = await this.prismaService.checkpoint.findMany({
+      where: { userId, programId },
+      include: { images: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return { checkpointNames: enrollment.program.checkpointNames, checkpoints };
   }
 
   ensureParticipantReceiptMonth(userId: string, programId: string, name: string) {

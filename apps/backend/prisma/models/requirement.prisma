@@ -1,17 +1,17 @@
 model Requirement {
-  id                   String                  @id @default(uuid())
-  createdAt            DateTime                @default(now())
-  updatedAt            DateTime                @default(now())
+  id                   String                        @id @default(uuid())
+  createdAt            DateTime                      @default(now())
+  updatedAt            DateTime                      @default(now())
   name                 String
   actionInstructions   String?
   dueAt                DateTime?
   reminderDaysBefore   Int?
-  requiresReview       Boolean                 @default(true)
+  requiresReview       Boolean                       @default(true)
   month                Int?
-  program              Program                 @relation(fields: [programId], references: [id])
+  program              Program                       @relation(fields: [programId], references: [id])
   programId            String
   educationalContentId String?
-  EducationalContent   EducationalContent?     @relation(fields: [educationalContentId], references: [id])
+  EducationalContent   EducationalContent?           @relation(fields: [educationalContentId], references: [id])
   completions          RequirementCompletion[]
   reminderDeliveries   RequirementReminderDelivery[]
 
