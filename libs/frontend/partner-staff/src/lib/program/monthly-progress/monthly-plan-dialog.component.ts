@@ -25,6 +25,7 @@ import {
   SEGMENT_BUTTON,
 } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
+import { PlanSessionsComponent } from './plan-sessions.component';
 import { MAX_MONTHS, MonthlyPlanEditorStore, toDateInput } from './monthly-plan-editor.store';
 
 export type MonthlyPlanDialogData = { month: number };
@@ -46,7 +47,14 @@ const SMALL_ICON_CONTROL =
 
 @Component({
   selector: 'mas-monthly-plan-dialog',
-  imports: [DateInputComponent, MatIcon, NgTemplateOutlet, SpinnerComponent, WindowFrameComponent],
+  imports: [
+    DateInputComponent,
+    MatIcon,
+    NgTemplateOutlet,
+    PlanSessionsComponent,
+    SpinnerComponent,
+    WindowFrameComponent,
+  ],
   providers: [FrequentTasksStore, MonthlyPlanEditorStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -127,8 +135,15 @@ const SMALL_ICON_CONTROL =
 
           @let month = editor.month();
           <div id="plan-month-panel" role="tabpanel" [attr.aria-label]="month.label" class="flex flex-col gap-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-base font-bold">{{ month.label }}</h3>
+            <h3 class="text-base font-bold">{{ month.label }}</h3>
+            @if (month.n) {
+              <mas-plan-sessions [month]="month" />
+            }
+            <div class="flex items-center justify-between gap-2" [class.mt-2]="month.n">
+              <h4 class="flex items-center gap-1.5 text-sm font-bold">
+                <mat-icon class="mas-icon-sm text-brand-strong" aria-hidden="true">task_alt</mat-icon>
+                Tasks
+              </h4>
               <span class="text-xs font-bold text-ink-muted">
                 {{ month.tasks.length }} {{ month.tasks.length === 1 ? 'task' : 'tasks' }}
               </span>

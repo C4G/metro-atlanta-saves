@@ -17,8 +17,19 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
 import { ActivatedRoute } from '@angular/router';
-import { LoaderComponent, SectionPanelComponent, SpinnerComponent } from '@mas/frontend-shared-components';
-import { MonthlyProgressStore, TrackerMonthState, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
+import {
+  LoaderComponent,
+  NextSessionBannerComponent,
+  SectionPanelComponent,
+  SessionTicketComponent,
+  SpinnerComponent,
+} from '@mas/frontend-shared-components';
+import {
+  MonthlyProgressStore,
+  ProgramSessionsStore,
+  TrackerMonthState,
+  UsersOnProgramsStore,
+} from '@mas/frontend-shared-data-access';
 import { MonthReceiptsComponent } from './month-receipts.component';
 import { PayoutPanelComponent } from './payout-panel.component';
 
@@ -57,6 +68,8 @@ const FIELD_CLASS =
   imports: [
     LoaderComponent,
     MatIcon,
+    NextSessionBannerComponent,
+    SessionTicketComponent,
     MonthReceiptsComponent,
     NgTemplateOutlet,
     PayoutPanelComponent,
@@ -64,7 +77,7 @@ const FIELD_CLASS =
     SectionPanelComponent,
     SpinnerComponent,
   ],
-  providers: [MonthlyProgressStore],
+  providers: [MonthlyProgressStore, ProgramSessionsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (progressStore.loading()) {
@@ -76,6 +89,9 @@ const FIELD_CLASS =
       </div>
     } @else if (progressStore.trackerMonths().length) {
       <div class="space-y-6 sm:space-y-8">
+        @if (sessionsStore.nextSession(); as session) {
+          <mas-next-session-banner [session]="session" [now]="now" />
+        }
         <mas-section-panel heading="Monthly progress" headingId="months-heading">
           <div panelActions class="flex items-center gap-2">
             <button
@@ -197,7 +213,21 @@ const FIELD_CLASS =
             <span panelActions [class]="pillClasses[month.state]">{{ month.stateLabel }}</span>
             <div class="grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
               <div class="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
-                <h3 class="text-sm font-bold">Tasks</h3>
+                @let monthSessions = sessionsStore.byMonth().get(month.number) ?? [];
+                @if (monthSessions.length) {
+                  <div class="flex items-baseline justify-between gap-2">
+                    <h3 class="text-sm font-bold">Sessions</h3>
+                    <span class="text-xs text-ink-muted">
+                      {{ monthSessions.length }} {{ monthSessions.length === 1 ? 'session' : 'sessions' }}
+                    </span>
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    @for (session of monthSessions; track session.id) {
+                      <mas-session-ticket [session]="session" layout="stack" [now]="now" />
+                    }
+                  </div>
+                }
+                <h3 class="text-sm font-bold" [class.mt-2]="monthSessions.length">Tasks</h3>
                 @if (month.tasks.length) {
                   <ul class="flex flex-col gap-2">
                     @for (task of month.tasks; track task.requirementId) {
@@ -475,9 +505,15 @@ export default class ProgressComponent {
     return this.saveAttempted() && control.invalid;
   });
 
+  readonly sessionsStore = inject(ProgramSessionsStore);
+  readonly now = new Date();
+
   readonly loadEffect = effect(() => {
     const id = this.id();
-    untracked(() => this.progressStore.load(id));
+    untracked(() => {
+      this.progressStore.load(id);
+      this.sessionsStore.load(id);
+    });
   });
   private openedFragment: string | null = null;
   readonly fragmentEffect = effect(() => {

@@ -38,9 +38,56 @@ describe('RequirementsCalendarComponent', () => {
   });
 
   afterEach(() => {
+    http
+      .match('/api/programs/sessions/calendar')
+      .filter((request) => !request.cancelled)
+      .forEach((request) => request.flush([]));
     http.verify();
     localStorage.clear();
     TestBed.resetTestingModule();
+  });
+
+  it('shows sessions in Coming up, the next-session banner and the month view', () => {
+    const fixture = TestBed.createComponent(RequirementsCalendarComponent);
+    const start = new Date();
+    start.setDate(start.getDate() + 3);
+    start.setHours(12, 0, 0, 0);
+    const end = new Date(start.getTime() + 90 * 60 * 1000);
+
+    http.expectOne('/api/users-on-programs/user/requirements').flush([]);
+    http.expectOne('/api/programs/sessions/calendar').flush([
+      {
+        id: 'session-1',
+        programId: 'program-1',
+        programName: 'Pilot',
+        month: 2,
+        name: 'Group check-in',
+        startsAt: start.toISOString(),
+        endsAt: end.toISOString(),
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        place: 'Westside Library',
+        link: null,
+        reminderDaysBefore: null,
+        isEnrolled: true,
+      },
+    ]);
+    fixture.detectChanges();
+    const element: HTMLElement = fixture.nativeElement;
+
+    expect(element.querySelector('mas-next-session-banner')?.textContent).toContain('Group check-in');
+    const timeline = element.querySelector('[aria-label="Tasks and sessions by date"]');
+    expect(timeline?.querySelector('mas-session-ticket')?.textContent).toContain('In-person only');
+    expect(timeline?.textContent).toContain('In 3 days');
+
+    viewButton(element, 'Month').click();
+    fixture.detectChanges();
+    const sessionDay = Array.from(element.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((button) =>
+      button.getAttribute('aria-label')?.includes('1 session'),
+    );
+    expect(sessionDay?.querySelector('.bg-review')).not.toBeNull();
+    sessionDay?.click();
+    fixture.detectChanges();
+    expect(element.querySelector('aside mas-session-ticket')?.textContent).toContain('Group check-in');
   });
 
   it('links the full task card to its requirement and persists completion from the card control', () => {
@@ -96,7 +143,7 @@ describe('RequirementsCalendarComponent', () => {
     ).not.toBeNull();
   });
 
-  it('opens on Due soon with overdue tasks first, the next task up and later tasks in the side panel', () => {
+  it('opens on Coming up with overdue tasks first, the next task up and later tasks in the side panel', () => {
     const fixture = TestBed.createComponent(RequirementsCalendarComponent);
     const base = { programId: 'program-1', programName: 'Pilot', canComplete: true, isEnrolled: true };
 
@@ -114,8 +161,8 @@ describe('RequirementsCalendarComponent', () => {
       Array.from(element.querySelectorAll('ol article h4')).map((title) => title.textContent?.trim());
     const nextUp = () => element.querySelector('aside[aria-label="Next up"]')?.textContent ?? '';
 
-    expect(viewButton(element, 'Due soon').getAttribute('aria-pressed')).toBe('true');
-    expect(viewButton(element, 'Due soon').textContent).toContain('2');
+    expect(viewButton(element, 'Coming up').getAttribute('aria-pressed')).toBe('true');
+    expect(viewButton(element, 'Coming up').textContent).toContain('2');
     expect(timelineTitles()).toEqual(['Upload receipts', 'Record savings', 'Submit plan']);
     expect(element.textContent).toContain('Overdue');
     expect(element.textContent).toContain('In 2 days');
@@ -149,7 +196,7 @@ describe('RequirementsCalendarComponent', () => {
     fixture.detectChanges();
     expect(timelineTitles()).toEqual(['Submit plan', 'Far away task']);
     expect(element.querySelector('ol')?.textContent).toContain(' – ');
-    expect(viewButton(element, 'Due soon').textContent).toContain('1');
+    expect(viewButton(element, 'Coming up').textContent).toContain('1');
 
     nav('Today').click();
     fixture.detectChanges();
@@ -161,7 +208,7 @@ describe('RequirementsCalendarComponent', () => {
     expect(element.textContent).toContain('Selected day');
   });
 
-  it('points to the Month view when nothing is due soon', () => {
+  it('points to the Month view when nothing is coming up', () => {
     const fixture = TestBed.createComponent(RequirementsCalendarComponent);
     http.expectOne('/api/users-on-programs/user/requirements').flush([
       {
@@ -178,7 +225,7 @@ describe('RequirementsCalendarComponent', () => {
     fixture.detectChanges();
 
     const element: HTMLElement = fixture.nativeElement;
-    expect(element.textContent).toContain('Nothing due in the next 30 days');
+    expect(element.textContent).toContain('Nothing coming up in the next 30 days');
     Array.from(element.querySelectorAll('button'))
       .find((button) => button.textContent?.includes('Open the month'))
       ?.click();
