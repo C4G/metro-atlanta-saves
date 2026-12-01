@@ -10,12 +10,12 @@ import {
 } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { PageTitleComponent, ProgramTabsComponent } from '@mas/frontend-shared-components';
-import { MainNavStore, ProgramsStore, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { MainNavStore, ProgramPaymentsStore, ProgramsStore, TaskReviewStore } from '@mas/frontend-shared-data-access';
 
 @Component({
   selector: 'mas-program',
   imports: [PageTitleComponent, ProgramTabsComponent, RouterOutlet],
-  providers: [TaskReviewStore],
+  providers: [TaskReviewStore, ProgramPaymentsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="min-w-0 px-4 py-6 text-ink sm:px-6 sm:py-8 lg:px-8">
@@ -34,6 +34,7 @@ export default class ProgramComponent {
   readonly programsStore = inject(ProgramsStore);
   private readonly mainNavStore = inject(MainNavStore);
   private readonly review = inject(TaskReviewStore);
+  private readonly payments = inject(ProgramPaymentsStore);
   readonly programName = computed(() => {
     const program = this.programsStore.program();
     return program?.id === this.id() ? program.name : 'Program';
@@ -44,6 +45,7 @@ export default class ProgramComponent {
     untracked(() => {
       this.programsStore.getProgram(id);
       this.review.load(id);
+      this.payments.load(id);
     });
   });
 

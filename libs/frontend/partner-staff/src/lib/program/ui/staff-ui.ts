@@ -43,6 +43,7 @@ export const PILLS = {
   warn: `${PILL} border-warn-ink/45 bg-warn-soft text-warn-ink`,
   muted: `${PILL} border-ink-muted/45 text-ink-muted`,
   solid: `${PILL} border-brand-strong bg-brand-strong text-brand-on`,
+  review: `${PILL} border-review/45 bg-review-soft text-review-ink`,
 };
 
 export const MENU =

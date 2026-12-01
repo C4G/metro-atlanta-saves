@@ -1,14 +1,6 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { ConnectedPosition } from '@angular/cdk/overlay';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  effect,
-  inject,
-  Injector,
-  input,
-  untracked,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, Injector, input, untracked } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
@@ -41,10 +33,9 @@ import {
 import { AddPeopleDialogComponent } from './add-people-dialog.component';
 import { EditParticipantData, EditParticipantDialogComponent } from './edit-participant-dialog.component';
 import { ManageProgramStore } from './manage-program.store';
-import { ParticipantPaymentsStore } from './participant-payments.store';
+import { openPaymentWindow } from './payment-windows';
 import { ProgramDocumentsStore } from './program-documents.store';
 import { ProgramSettingsDialogComponent } from './program-settings-dialog.component';
-import { RecordPaymentData, RecordPaymentDialogComponent } from './record-payment-dialog.component';
 
 export const ROW_MENU_POSITIONS: ConnectedPosition[] = [
   { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 6 },
@@ -57,6 +48,7 @@ type Person = {
   initials: string;
   isParticipant: boolean;
   record: UsersOnProgramsWithName | null;
+  paymentId: string | null;
 };
 
 @Component({
@@ -71,7 +63,7 @@ type Person = {
     SectionPanelComponent,
     SpinnerComponent,
   ],
-  providers: [ManageProgramStore, ParticipantPaymentsStore, ProgramDocumentsStore],
+  providers: [ManageProgramStore, ProgramDocumentsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -169,9 +161,11 @@ type Person = {
             </button>
           }
           @if (person.isParticipant) {
-            <button type="button" cdkMenuItem [class]="menuItemClass" (cdkMenuItemTriggered)="recordPayment(person)">
-              <mat-icon class="mas-icon-md text-ink-muted" aria-hidden="true">payments</mat-icon>
-              Record payment
+            <button type="button" cdkMenuItem [class]="menuItemClass" (cdkMenuItemTriggered)="openPayment(person)">
+              <mat-icon class="mas-icon-md text-ink-muted" aria-hidden="true">
+                {{ person.paymentId ? 'receipt' : 'payments' }}
+              </mat-icon>
+              {{ person.paymentId ? 'View payment' : 'Record payment' }}
             </button>
             <span class="mx-1 my-1.5 h-px bg-outline/55" role="separator"></span>
           }
@@ -322,7 +316,9 @@ type Person = {
                       <mat-icon class="mas-icon-sm">how_to_reg</mat-icon>
                     </span>
                     <span class="text-sm font-bold">No requests waiting</span>
-                    <span class="text-xs text-ink-muted">New applications to {{ programs.programName() }} show up here.</span>
+                    <span class="text-xs text-ink-muted">
+                      New applications to {{ programs.programName() }} show up here.
+                    </span>
                   </li>
                 }
               </ul>
@@ -446,7 +442,6 @@ export default class ManageProgramComponent {
   readonly participants = inject(UsersOnProgramsStore);
   readonly programs = inject(ProgramsStore);
   readonly review = inject(TaskReviewStore);
-  private readonly payments = inject(ParticipantPaymentsStore);
   private readonly allies = inject(AlliesOnProgramsStore);
   private readonly dialog = inject(MatDialog);
   private readonly injector = inject(Injector);
@@ -475,7 +470,6 @@ export default class ManageProgramComponent {
       this.allies.getAllies();
       this.programs.getEnrollments(id);
       this.documents.load(id);
-      this.payments.load(id);
     });
   });
 
@@ -502,17 +496,12 @@ export default class ManageProgramComponent {
       width: '47.5rem',
       labelledBy: 'edit-participant-heading',
       injector: this.injector,
-      data: { record: person.record, recordPayment: () => this.recordPayment(person) },
+      data: { record: person.record, openPayment: () => this.openPayment(person) },
     });
   }
 
-  recordPayment(person: Person): void {
-    openWindow<RecordPaymentDialogComponent, RecordPaymentData>(this.dialog, RecordPaymentDialogComponent, {
-      width: '35rem',
-      labelledBy: 'record-payment-heading',
-      injector: this.injector,
-      data: { userId: person.userId, name: person.name, initials: person.initials },
-    });
+  openPayment(person: Person): void {
+    openPaymentWindow(this.dialog, this.injector, person, person.paymentId);
   }
 
   askToRemove(person: Person): void {

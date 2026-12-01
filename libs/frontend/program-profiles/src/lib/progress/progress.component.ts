@@ -20,6 +20,7 @@ import { ActivatedRoute } from '@angular/router';
 import { LoaderComponent, SectionPanelComponent, SpinnerComponent } from '@mas/frontend-shared-components';
 import { MonthlyProgressStore, TrackerMonthState, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
 import { MonthReceiptsComponent } from './month-receipts.component';
+import { PayoutPanelComponent } from './payout-panel.component';
 
 const PILL_BASE =
   'inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-bold';
@@ -58,6 +59,7 @@ const FIELD_CLASS =
     MatIcon,
     MonthReceiptsComponent,
     NgTemplateOutlet,
+    PayoutPanelComponent,
     ReactiveFormsModule,
     SectionPanelComponent,
     SpinnerComponent,
@@ -401,6 +403,8 @@ const FIELD_CLASS =
             </div>
           </mas-section-panel>
         }
+
+        <mas-payout-panel [programId]="id()" />
       </div>
     } @else {
       <div class="rounded-2xl border border-dashed border-outline bg-surface/60 px-6 py-12 text-center">

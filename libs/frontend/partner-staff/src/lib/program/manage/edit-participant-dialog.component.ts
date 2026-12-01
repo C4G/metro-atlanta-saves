@@ -1,22 +1,20 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { DateInputComponent } from '@mas/frontend-shared-components';
-import { ProgramsStore, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
+import { ProgramPaymentsStore, ProgramsStore, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
 import { UsersOnProgramsWithName } from '@mas/models';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import { RequirementsStore } from '../requirements/requirements.store';
 import { AVATAR, CONTROL, CONTROL_SM, CONTROL_SOLID, FIELD, ICON_TILE, LABEL, ROW } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
 import { initialsOf } from './manage-program.store';
-import { ParticipantPaymentsStore } from './participant-payments.store';
 
 export type EditParticipantData = {
   record: UsersOnProgramsWithName;
-  recordPayment: () => void;
+  openPayment: () => void;
 };
 
 export const FLAGS = [
@@ -38,7 +36,7 @@ export const toNumber = (value: string) => {
 
 @Component({
   selector: 'mas-edit-participant-dialog',
-  imports: [CurrencyPipe, DateInputComponent, DatePipe, MatIcon, ReactiveFormsModule, WindowFrameComponent],
+  imports: [DateInputComponent, MatIcon, ReactiveFormsModule, WindowFrameComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form [formGroup]="form" (ngSubmit)="save()">
@@ -194,24 +192,23 @@ export const toNumber = (value: string) => {
           </section>
 
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-payments-heading">
-            <h3 id="edit-payments-heading" class="text-sm font-bold">Payments</h3>
+            <h3 id="edit-payments-heading" class="text-sm font-bold">Payout</h3>
             <div [class]="rowClass + ' flex flex-wrap items-center gap-3 p-2'">
               <span [class]="iconTileClass" aria-hidden="true">
                 <mat-icon class="mas-icon-sm">payments</mat-icon>
               </span>
               <span class="min-w-0 flex-1">
-                @if (payments(); as paid) {
-                  <span class="block text-sm font-bold tabular-nums">{{ paid.total | currency }} paid</span>
-                  <span class="block text-xs text-ink-muted">
-                    {{ paid.count }} {{ paid.count === 1 ? 'payment' : 'payments' }}, last on
-                    {{ paid.lastPaidAt | date: 'MMM d, y' }}
-                  </span>
+                @if (payment(); as paid) {
+                  <span class="block text-sm font-bold tabular-nums">{{ paid.amountLabel }} paid</span>
+                  <span class="block text-xs text-ink-muted">On {{ paid.paidOnLabel }}, with a photo of the check</span>
                 } @else {
-                  <span class="block text-sm font-bold">No payments yet</span>
-                  <span class="block text-xs text-ink-muted">Payments and check photos are recorded separately</span>
+                  <span class="block text-sm font-bold">Not paid yet</span>
+                  <span class="block text-xs text-ink-muted">The payout and check photo are recorded separately</span>
                 }
               </span>
-              <button type="button" [class]="controlSmClass" (click)="recordPayment()">Record payment</button>
+              <button type="button" [class]="controlSmClass" (click)="openPayment()">
+                {{ payment() ? 'View payment' : 'Record payment' }}
+              </button>
             </div>
           </section>
         </div>
@@ -226,7 +223,7 @@ export class EditParticipantDialogComponent {
   readonly dialogRef = inject(MatDialogRef<EditParticipantDialogComponent>);
   private readonly data = inject<EditParticipantData>(MAT_DIALOG_DATA);
   private readonly participants = inject(UsersOnProgramsStore);
-  private readonly paymentsStore = inject(ParticipantPaymentsStore);
+  private readonly paymentsStore = inject(ProgramPaymentsStore);
   readonly programs = inject(ProgramsStore);
   readonly requirements = inject(RequirementsStore);
   readonly flags = FLAGS;
@@ -244,7 +241,10 @@ export class EditParticipantDialogComponent {
   private readonly record = this.data.record;
   readonly name = `${this.record.firstName} ${this.record.lastName}`.trim();
   readonly initials = initialsOf(this.record.firstName, this.record.lastName);
-  readonly payments = computed(() => this.paymentsStore.byParticipant().get(this.record.userId) ?? null);
+  readonly payment = computed(() => {
+    const paid = this.paymentsStore.byParticipant().get(this.record.userId);
+    return paid ? (this.paymentsStore.views().get(paid.id) ?? null) : null;
+  });
 
   readonly form = inject(FormBuilder).nonNullable.group({
     start: toDateInput(this.record.start),
@@ -296,9 +296,9 @@ export class EditParticipantDialogComponent {
     );
   }
 
-  recordPayment(): void {
+  openPayment(): void {
     this.dialogRef.close();
-    this.data.recordPayment();
+    this.data.openPayment();
   }
 
   save(): void {

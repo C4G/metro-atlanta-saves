@@ -5,7 +5,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { DateInputComponent, SpinnerComponent } from '@mas/frontend-shared-components';
-import { ProgramsStore } from '@mas/frontend-shared-data-access';
+import { AMOUNT_PATTERN, normalizeAmount, ProgramPaymentsStore, ProgramsStore } from '@mas/frontend-shared-data-access';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import {
   AVATAR,
@@ -19,7 +19,6 @@ import {
   ROW,
 } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
-import { AMOUNT_PATTERN, normalizeAmount, ParticipantPaymentsStore } from './participant-payments.store';
 
 export type RecordPaymentData = { userId: string; name: string; initials: string };
 
@@ -211,7 +210,7 @@ export const fileSizeLabel = (bytes: number) =>
 export class RecordPaymentDialogComponent {
   readonly dialogRef = inject(MatDialogRef<RecordPaymentDialogComponent>);
   readonly data = inject<RecordPaymentData>(MAT_DIALOG_DATA);
-  readonly payments = inject(ParticipantPaymentsStore);
+  readonly payments = inject(ProgramPaymentsStore);
   readonly programs = inject(ProgramsStore);
   private readonly snackBar = inject(MatSnackBar);
   readonly labelClass = LABEL;
