@@ -40,6 +40,23 @@ export const proofProblem = (file: File) =>
       ? 'Choose a file smaller than 5 MB.'
       : '';
 
+export const MAX_PROOF_FILES = 10;
+
+export type PendingProof = { key: number; file: File; preview: string };
+
+export const takeProofs = (current: number, files: File[]) => {
+  const room = Math.max(0, MAX_PROOF_FILES - current);
+  const bad = files.find((file) => proofProblem(file));
+  const usable = files.filter((file) => !proofProblem(file));
+  const accepted = usable.slice(0, room);
+  const problem = bad
+    ? `${bad.name}: ${proofProblem(bad)}`
+    : usable.length > room
+      ? `You can attach up to ${MAX_PROOF_FILES} files.`
+      : '';
+  return { accepted, problem };
+};
+
 export const fileSizeLabel = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
@@ -131,40 +148,63 @@ export const fileSizeLabel = (bytes: number) =>
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <span id="payment-proof-label" [class]="labelClass">Photo of the check</span>
-            @if (proof(); as file) {
-              <div [class]="rowClass + ' flex items-center gap-3 p-2'">
-                @if (preview()) {
-                  <img [src]="preview()" alt="" class="h-11 w-11 shrink-0 rounded-lg object-cover" />
-                } @else {
-                  <span [class]="iconTileClass" aria-hidden="true">
-                    <mat-icon class="mas-icon-sm">picture_as_pdf</mat-icon>
-                  </span>
+            <span id="payment-proof-label" [class]="labelClass">
+              Proof of payment
+              <span class="font-normal">(photos of the check or receipts, up to {{ maxProofs }})</span>
+            </span>
+            @if (proofs().length) {
+              <ul class="flex flex-col gap-2" aria-labelledby="payment-proof-label">
+                @for (item of proofs(); track item.key) {
+                  <li [class]="rowClass + ' flex items-center gap-3 p-2'">
+                    @if (item.preview) {
+                      <img [src]="item.preview" alt="" class="h-11 w-11 shrink-0 rounded-lg object-cover" />
+                    } @else {
+                      <span [class]="iconTileClass" aria-hidden="true">
+                        <mat-icon class="mas-icon-sm">
+                          {{ item.file.type === 'application/pdf' ? 'picture_as_pdf' : 'image' }}
+                        </mat-icon>
+                      </span>
+                    }
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate text-sm font-bold">{{ item.file.name }}</span>
+                      <span class="block text-xs text-ink-muted">
+                        {{ sizeLabel(item.file.size) }} · Ready to upload
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand/25 text-ink-muted transition-colors hover:border-danger hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      [attr.aria-label]="'Remove ' + item.file.name"
+                      (click)="removeProof(item.key)"
+                    >
+                      <mat-icon class="mas-icon-sm" aria-hidden="true">close</mat-icon>
+                    </button>
+                  </li>
                 }
-                <span class="min-w-0 flex-1">
-                  <span class="block truncate text-sm font-bold">{{ file.name }}</span>
-                  <span class="block text-xs text-ink-muted">{{ sizeLabel(file.size) }} · Ready to upload</span>
+              </ul>
+              @if (proofs().length < maxProofs) {
+                <span class="flex flex-wrap gap-2">
+                  <label
+                    [class]="controlSmClass + ' cursor-pointer focus-within:ring-2 focus-within:ring-brand sm:hidden'"
+                  >
+                    <mat-icon class="mas-icon-sm" aria-hidden="true">photo_camera</mat-icon>
+                    Take another photo
+                    <input type="file" class="sr-only" accept="image/*" capture="environment" (change)="pick($event)" />
+                  </label>
+                  <label [class]="controlSmClass + ' cursor-pointer focus-within:ring-2 focus-within:ring-brand'">
+                    <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
+                    Add more files
+                    <input type="file" multiple class="sr-only" [accept]="accept" (change)="pick($event)" />
+                  </label>
                 </span>
-                <label [class]="controlSmClass + ' cursor-pointer focus-within:ring-2 focus-within:ring-brand'">
-                  Replace
-                  <input type="file" class="sr-only" [accept]="accept" (change)="pick($event)" />
-                </label>
-                <button
-                  type="button"
-                  class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-brand/25 text-ink-muted transition-colors hover:border-danger hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  aria-label="Remove photo"
-                  (click)="clearProof()"
-                >
-                  <mat-icon class="mas-icon-sm" aria-hidden="true">close</mat-icon>
-                </button>
-              </div>
+              }
             } @else {
               <div
                 class="flex min-h-36 flex-col items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed p-4 text-center transition-colors"
                 [class]="
                   dragging()
                     ? 'border-brand bg-brand-soft/40'
-                    : showErrors() && !proof()
+                    : showErrors()
                       ? 'border-danger bg-danger/5'
                       : 'border-brand/55 bg-brand-soft/20'
                 "
@@ -178,10 +218,10 @@ export const fileSizeLabel = (bytes: number) =>
                   <mat-icon class="mas-icon-md">add_a_photo</mat-icon>
                 </span>
                 <span class="text-sm font-bold">
-                  <span class="sm:hidden">Add a photo of the check</span>
-                  <span class="hidden sm:inline">Drop a photo here</span>
+                  <span class="sm:hidden">Add photos of the check or receipts</span>
+                  <span class="hidden sm:inline">Drop photos or PDFs here</span>
                 </span>
-                <span class="text-xs text-ink-muted">JPG, PNG, HEIC or PDF, up to 5 MB</span>
+                <span class="text-xs text-ink-muted">JPG, PNG, HEIC or PDF, up to 5 MB each</span>
                 <span class="mt-1.5 flex flex-wrap justify-center gap-2">
                   <label
                     [class]="primarySmClass + ' cursor-pointer focus-within:ring-2 focus-within:ring-brand sm:hidden'"
@@ -191,16 +231,16 @@ export const fileSizeLabel = (bytes: number) =>
                     <input type="file" class="sr-only" accept="image/*" capture="environment" (change)="pick($event)" />
                   </label>
                   <label [class]="controlSmClass + ' cursor-pointer focus-within:ring-2 focus-within:ring-brand'">
-                    Choose file
-                    <input type="file" class="sr-only" [accept]="accept" (change)="pick($event)" />
+                    Choose files
+                    <input type="file" multiple class="sr-only" [accept]="accept" (change)="pick($event)" />
                   </label>
                 </span>
               </div>
             }
             @if (proofError()) {
               <p class="text-xs font-bold text-danger" role="alert">{{ proofError() }}</p>
-            } @else if (showErrors() && !proof()) {
-              <p class="text-xs font-bold text-danger" role="alert">Add a photo of the check as proof of payment</p>
+            } @else if (showErrors() && !proofs().length) {
+              <p class="text-xs font-bold text-danger" role="alert">Add at least one proof of payment</p>
             }
           </div>
 
@@ -260,8 +300,9 @@ export class RecordPaymentDialogComponent {
   readonly sizeLabel = fileSizeLabel;
   readonly today = toDateInput(new Date());
 
-  readonly proof = signal<File | null>(null);
-  readonly preview = signal('');
+  readonly maxProofs = MAX_PROOF_FILES;
+  readonly proofs = signal<PendingProof[]>([]);
+  private nextKey = 0;
   readonly proofError = signal('');
   readonly dragging = signal(false);
   readonly showErrors = signal(false);
@@ -287,7 +328,7 @@ export class RecordPaymentDialogComponent {
 
   constructor() {
     this.payments.clearError();
-    inject(DestroyRef).onDestroy(() => this.revokePreview());
+    inject(DestroyRef).onDestroy(() => this.proofs().forEach(({ preview }) => preview && URL.revokeObjectURL(preview)));
     this.chooseStage(this.stage());
   }
 
@@ -299,27 +340,28 @@ export class RecordPaymentDialogComponent {
 
   pick(event: Event): void {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = '';
-    if (file) this.useFile(file);
+    this.addFiles(files);
   }
 
   drop(event: DragEvent): void {
     event.preventDefault();
     this.dragging.set(false);
-    const file = event.dataTransfer?.files?.[0];
-    if (file) this.useFile(file);
+    this.addFiles(Array.from(event.dataTransfer?.files ?? []));
   }
 
-  clearProof(): void {
-    this.revokePreview();
-    this.proof.set(null);
+  removeProof(key: number): void {
+    const item = this.proofs().find((proof) => proof.key === key);
+    if (item?.preview) URL.revokeObjectURL(item.preview);
+    this.proofs.set(this.proofs().filter((proof) => proof.key !== key));
+    this.proofError.set('');
   }
 
   save(): void {
     this.showErrors.set(true);
-    const proof = this.proof();
-    if (this.amountProblem() || !proof || !this.form.value.paidAt) return;
+    const proofs = this.proofs().map(({ file }) => file);
+    if (this.amountProblem() || !proofs.length || !this.form.value.paidAt) return;
     const value = this.form.getRawValue();
     this.payments.record({
       userId: this.data.userId,
@@ -329,7 +371,7 @@ export class RecordPaymentDialogComponent {
       checkNumber: value.checkNumber,
       paidBy: value.paidBy,
       note: value.note,
-      proof,
+      proofs,
       onSaved: () => {
         this.snackBar.open(`Payment to ${this.data.name} recorded`);
         this.dialogRef.close(true);
@@ -337,17 +379,17 @@ export class RecordPaymentDialogComponent {
     });
   }
 
-  private useFile(file: File): void {
-    const problem = proofProblem(file);
+  private addFiles(files: File[]): void {
+    if (!files.length) return;
+    const { accepted, problem } = takeProofs(this.proofs().length, files);
     this.proofError.set(problem);
-    if (problem) return;
-    this.revokePreview();
-    this.proof.set(file);
-    if (file.type.startsWith('image/') && file.type !== 'image/heic') this.preview.set(URL.createObjectURL(file));
-  }
-
-  private revokePreview(): void {
-    if (this.preview()) URL.revokeObjectURL(this.preview());
-    this.preview.set('');
+    this.proofs.set([
+      ...this.proofs(),
+      ...accepted.map((file) => ({
+        key: this.nextKey++,
+        file,
+        preview: file.type.startsWith('image/') && file.type !== 'image/heic' ? URL.createObjectURL(file) : '',
+      })),
+    ]);
   }
 }

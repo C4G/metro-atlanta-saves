@@ -56,17 +56,16 @@ export type ParticipantPayment = Pick<
   | 'checkNumber'
   | 'paidBy'
   | 'note'
-  | 'proofName'
-  | 'proofType'
   | 'notifiedAt'
   | 'proofViewedAt'
   | 'stage'
-> & { recordedBy: Pick<User, 'id' | 'firstName' | 'lastName'> | null };
+> & { recordedBy: Pick<User, 'id' | 'firstName' | 'lastName'> | null; proofs: PaymentProofView[] };
 
-export type MyPaymentRecord = Pick<
-  PaymentRecord,
-  'id' | 'amount' | 'paidAt' | 'checkNumber' | 'paidBy' | 'proofName' | 'proofType' | 'stage'
->;
+export type PaymentProofView = { id: string; name: string; type: string };
+
+export type MyPaymentRecord = Pick<PaymentRecord, 'id' | 'amount' | 'paidAt' | 'checkNumber' | 'paidBy' | 'stage'> & {
+  proofs: PaymentProofView[];
+};
 
 export type MyPayout = {
   savingsGoal: number | null;

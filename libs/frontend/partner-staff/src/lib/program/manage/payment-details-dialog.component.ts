@@ -12,10 +12,11 @@ import { AVATAR, CONTROL, CONTROL_SOLID, FIELD, ICON_TILE, LABEL, PILLS } from '
 import { WindowFrameComponent } from '../ui/window-frame.component';
 import { openWindow } from '../ui/open-window';
 import {
+  MAX_PROOF_FILES,
   PROOF_TYPES,
-  proofProblem,
   RecordPaymentData,
   RecordPaymentDialogComponent,
+  takeProofs,
 } from './record-payment-dialog.component';
 
 export type PaymentDetailsData = { paymentId: string; name: string; initials: string };
@@ -35,12 +36,20 @@ export type PaymentDetailsData = { paymentId: string; name: string; initials: st
       @if (payment(); as view) {
         <div class="grid gap-5 p-4 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] sm:p-5">
           <div class="flex min-w-0 flex-col gap-2">
-            @if (payments.proofLoading()) {
+            @if (payments.proofLoading() && !proofs().length) {
               <div class="flex aspect-[4/3] items-center justify-center rounded-xl bg-ink/5">
                 <mas-loader label="Loading the proof" />
               </div>
-            } @else if (proof(); as file) {
-              @if (file.isImage) {
+            } @else if (shown(); as file) {
+              @if (!file.url) {
+                <p
+                  class="flex items-center gap-2 rounded-xl border border-dashed border-outline p-5 text-sm text-ink-muted"
+                  role="status"
+                >
+                  <mat-icon class="mas-icon-md shrink-0 text-warn-ink" aria-hidden="true">broken_image</mat-icon>
+                  <span class="min-w-0">We could not load {{ file.name }}. You can remove it and add it again.</span>
+                </p>
+              } @else if (file.isImage) {
                 <a
                   [href]="file.url"
                   target="_blank"
@@ -48,7 +57,7 @@ export type PaymentDetailsData = { paymentId: string; name: string; initials: st
                   class="block overflow-hidden rounded-xl bg-ink/5 p-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   [attr.aria-label]="'Open ' + file.name + ' full size'"
                 >
-                  <img [src]="file.url" alt="Photo of the check" class="max-h-80 w-full rounded-lg object-contain" />
+                  <img [src]="file.url" [alt]="file.name" class="max-h-80 w-full rounded-lg object-contain" />
                 </a>
               } @else {
                 <a
@@ -72,11 +81,62 @@ export type PaymentDetailsData = { paymentId: string; name: string; initials: st
                 We could not load the proof.
               </p>
             }
-            <label [class]="controlClass + ' cursor-pointer self-start focus-within:ring-2 focus-within:ring-brand'">
-              <mat-icon class="mas-icon-sm" aria-hidden="true">upload</mat-icon>
-              Replace proof
-              <input type="file" class="sr-only" [accept]="accept" (change)="replace($event)" />
-            </label>
+            <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Proof of payment files">
+              @for (file of proofs(); track file.id; let index = $index) {
+                <button
+                  type="button"
+                  class="flex h-12 w-12 items-center justify-center overflow-hidden rounded-lg border bg-surface-raised/70 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  [class]="
+                    shown()?.id === file.id ? 'border-brand ring-1 ring-brand' : 'border-brand/25 hover:border-brand/70'
+                  "
+                  [attr.aria-pressed]="shown()?.id === file.id"
+                  [attr.aria-label]="'Show proof ' + (index + 1) + ', ' + file.name"
+                  (click)="selectedId.set(file.id)"
+                >
+                  @if (!file.url) {
+                    <mat-icon class="mas-icon-md text-warn-ink" aria-hidden="true">broken_image</mat-icon>
+                  } @else if (file.isImage) {
+                    <img [src]="file.url" alt="" class="h-full w-full object-cover" />
+                  } @else {
+                    <mat-icon class="mas-icon-md text-brand-strong" aria-hidden="true">description</mat-icon>
+                  }
+                </button>
+              }
+              @if ((payment()?.proofs?.length ?? 0) < maxProofs) {
+                <label
+                  class="flex h-12 w-12 cursor-pointer items-center justify-center rounded-lg border border-dashed border-brand/55 text-brand-strong transition-colors focus-within:ring-2 focus-within:ring-brand hover:border-brand hover:bg-brand-soft/30"
+                >
+                  @if (payments.saving() && adding()) {
+                    <mas-spinner />
+                  } @else {
+                    <mat-icon class="mas-icon-md" aria-hidden="true">add</mat-icon>
+                  }
+                  <span class="sr-only">Add proof of payment</span>
+                  <input
+                    type="file"
+                    multiple
+                    class="sr-only"
+                    [accept]="accept"
+                    [disabled]="payments.saving()"
+                    (change)="add($event)"
+                  />
+                </label>
+              }
+            </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+              <span>{{ payment()?.proofCountLabel }} · up to {{ maxProofs }}</span>
+              @if (shown() && proofs().length > 1) {
+                <button
+                  type="button"
+                  class="inline-flex min-h-8 items-center gap-1 rounded-lg px-1 font-bold text-danger hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-45"
+                  [disabled]="payments.saving()"
+                  (click)="removeShown()"
+                >
+                  <mat-icon class="mas-icon-sm" aria-hidden="true">delete</mat-icon>
+                  Remove this proof
+                </button>
+              }
+            </div>
             @if (proofError()) {
               <p class="text-xs font-bold text-danger" role="alert">{{ proofError() }}</p>
             }
@@ -129,7 +189,7 @@ export type PaymentDetailsData = { paymentId: string; name: string; initials: st
             <div class="flex min-w-0 flex-col gap-3">
               <span [class]="paidPill + ' self-start'">
                 <mat-icon class="mas-icon-sm" aria-hidden="true">check_circle</mat-icon>
-                {{ stageName() }} · paid · proof attached
+                {{ stageName() }} · paid · {{ view.proofCountLabel }} attached
               </span>
               <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
                 <dt class="text-ink-muted">Amount</dt>
@@ -206,10 +266,11 @@ export class PaymentDetailsDialogComponent {
   readonly today = toDateInput(new Date());
 
   readonly payment = computed(() => this.payments.views().get(this.data.paymentId) ?? null);
-  readonly proof = computed(() => {
-    const proof = this.payments.proof();
-    return proof?.paymentId === this.data.paymentId ? proof : null;
-  });
+  readonly maxProofs = MAX_PROOF_FILES;
+  readonly proofs = computed(() => this.payments.proofs().filter(({ paymentId }) => paymentId === this.data.paymentId));
+  readonly selectedId = signal<string | null>(null);
+  readonly adding = signal(false);
+  readonly shown = computed(() => this.proofs().find(({ id }) => id === this.selectedId()) ?? this.proofs()[0] ?? null);
   readonly editing = signal(false);
   private readonly setup = computed(() => resolveSetup(this.programs.program()?.setup));
   readonly stageName = computed(() => stageLabel(this.setup(), this.payment()?.stage ?? FINAL_STAGE));
@@ -235,8 +296,8 @@ export class PaymentDetailsDialogComponent {
 
   constructor() {
     this.payments.clearError();
-    this.payments.loadProof(this.data.paymentId);
-    inject(DestroyRef).onDestroy(() => this.payments.clearProof());
+    this.payments.loadProofs(this.data.paymentId);
+    inject(DestroyRef).onDestroy(() => this.payments.clearProofs());
   }
 
   recordAnother(): void {
@@ -271,14 +332,23 @@ export class PaymentDetailsDialogComponent {
     });
   }
 
-  replace(event: Event): void {
+  add(event: Event): void {
     const input = event.target;
     if (!(input instanceof HTMLInputElement)) return;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = '';
-    if (!file) return;
-    const problem = proofProblem(file);
+    if (!files.length) return;
+    const { accepted, problem } = takeProofs(this.payment()?.proofs.length ?? 0, files);
     this.proofError.set(problem);
-    if (!problem) this.payments.replaceProof({ paymentId: this.data.paymentId, proof: file });
+    if (!accepted.length) return;
+    this.adding.set(true);
+    this.payments.addProofs({ paymentId: this.data.paymentId, files: accepted });
+  }
+
+  removeShown(): void {
+    const proof = this.shown();
+    if (!proof || this.proofs().length < 2) return;
+    this.selectedId.set(null);
+    this.payments.removeProof({ paymentId: this.data.paymentId, proofId: proof.id });
   }
 }

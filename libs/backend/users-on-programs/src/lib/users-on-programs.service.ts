@@ -29,6 +29,13 @@ const COMPLETION_SELECT = {
   verifiedBy: { select: { id: true, firstName: true, lastName: true } },
 } as const;
 
+const PROOF_SELECT = { select: { id: true, name: true, type: true }, orderBy: { createdAt: 'asc' } } as const;
+
+export const MAX_PAYMENT_PROOFS = 10;
+
+const proofRows = (files: Express.Multer.File[]) =>
+  files.map((file) => ({ name: file.originalname, type: file.mimetype, path: imageRelPath(file.path) }));
+
 const PAYMENT_SELECT = {
   id: true,
   createdAt: true,
@@ -38,8 +45,7 @@ const PAYMENT_SELECT = {
   checkNumber: true,
   paidBy: true,
   note: true,
-  proofName: true,
-  proofType: true,
+  proofs: PROOF_SELECT,
   notifiedAt: true,
   proofViewedAt: true,
   stage: true,
@@ -52,12 +58,11 @@ const MY_PAYMENT_SELECT = {
   paidAt: true,
   checkNumber: true,
   paidBy: true,
-  proofName: true,
-  proofType: true,
+  proofs: PROOF_SELECT,
   stage: true,
 } as const;
 
-const ONE_PAYMENT = 'This payout has already been recorded. Open the payment to edit it or replace the proof.';
+const ONE_PAYMENT = 'This payout has already been recorded. Open the payment to edit it or add proof.';
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -237,7 +242,7 @@ export class UsersOnProgramsService {
     userId: string,
     staffId: string,
     body: RecordPaymentDto,
-    proof: Express.Multer.File,
+    proofs: Express.Multer.File[],
   ) {
     const enrollment = await this.prisma.usersOnPrograms.findUnique({
       where: { userId_programId: { userId, programId } },
@@ -267,9 +272,7 @@ export class UsersOnProgramsService {
             checkNumber: body.checkNumber?.trim() || null,
             paidBy: body.paidBy?.trim() || null,
             note: body.note?.trim() || null,
-            proofName: proof.originalname,
-            proofType: proof.mimetype,
-            proofPath: imageRelPath(proof.path),
+            proofs: { create: proofRows(proofs) },
             recordedById: staffId,
             stage,
           },
@@ -319,20 +322,28 @@ export class UsersOnProgramsService {
     return payment;
   }
 
-  async replacePaymentProof(programId: string, paymentId: string, proof: Express.Multer.File) {
-    const current = await this.findPayment(programId, paymentId);
-    const payment = await this.prisma.participantPayment.update({
+  async addPaymentProofs(programId: string, paymentId: string, files: Express.Multer.File[]) {
+    await this.findPayment(programId, paymentId);
+    const count = await this.prisma.paymentProof.count({ where: { paymentId } });
+    if (count + files.length > MAX_PAYMENT_PROOFS) {
+      throw new BadRequestException([`A payment can have up to ${MAX_PAYMENT_PROOFS} proof files.`]);
+    }
+    return this.prisma.participantPayment.update({
       where: { id: paymentId },
-      data: {
-        proofName: proof.originalname,
-        proofType: proof.mimetype,
-        proofPath: imageRelPath(proof.path),
-        proofViewedAt: null,
-      },
+      data: { proofs: { create: proofRows(files) }, proofViewedAt: null },
       select: PAYMENT_SELECT,
     });
-    unlink(imageAbsPath(current.proofPath), () => undefined);
-    return payment;
+  }
+
+  async removePaymentProof(programId: string, paymentId: string, proofId: string) {
+    await this.findPayment(programId, paymentId);
+    const proofs = await this.prisma.paymentProof.findMany({ where: { paymentId }, select: { id: true, path: true } });
+    const proof = proofs.find(({ id }) => id === proofId);
+    if (!proof) throw new BadRequestException(['This proof no longer exists.']);
+    if (proofs.length === 1) throw new BadRequestException(['Keep at least one proof of payment.']);
+    await this.prisma.paymentProof.delete({ where: { id: proofId } });
+    unlink(imageAbsPath(proof.path), () => undefined);
+    return this.prisma.participantPayment.findUniqueOrThrow({ where: { id: paymentId }, select: PAYMENT_SELECT });
   }
 
   async getMyPayout(programId: string, userId: string) {
@@ -354,38 +365,41 @@ export class UsersOnProgramsService {
     };
   }
 
-  async getMyPayoutProof(programId: string, userId: string, paymentId?: string) {
-    const payment = await this.prisma.participantPayment.findFirst({
-      where: { programId, userId, ...(paymentId ? { id: paymentId } : { stage: FINAL_STAGE }) },
-      select: { id: true, proofName: true, proofType: true, proofPath: true, proofViewedAt: true },
+  async getMyPayoutProof(programId: string, userId: string, proofId: string) {
+    const proof = await this.prisma.paymentProof.findFirst({
+      where: { id: proofId, payment: { programId, userId } },
+      select: { name: true, type: true, path: true, payment: { select: { id: true, proofViewedAt: true } } },
     });
-    if (!payment) throw new BadRequestException(['You have not been paid yet.']);
-    if (!payment.proofViewedAt) {
-      await this.prisma.participantPayment.update({ where: { id: payment.id }, data: { proofViewedAt: new Date() } });
+    if (!proof) throw new BadRequestException(['This proof of payment does not exist.']);
+    if (!proof.payment.proofViewedAt) {
+      await this.prisma.participantPayment.update({
+        where: { id: proof.payment.id },
+        data: { proofViewedAt: new Date() },
+      });
     }
-    return this.proofFile(payment);
+    return this.proofFile(proof);
   }
 
-  async getPaymentProof(programId: string, paymentId: string) {
-    const payment = await this.prisma.participantPayment.findFirst({
-      where: { id: paymentId, programId },
-      select: { proofName: true, proofType: true, proofPath: true },
+  async getPaymentProof(programId: string, paymentId: string, proofId: string) {
+    const proof = await this.prisma.paymentProof.findFirst({
+      where: { id: proofId, paymentId, payment: { programId } },
+      select: { name: true, type: true, path: true },
     });
-    if (!payment) throw new BadRequestException(['This payment does not exist.']);
-    return this.proofFile(payment);
+    if (!proof) throw new BadRequestException(['This proof of payment does not exist.']);
+    return this.proofFile(proof);
   }
 
-  private proofFile({ proofName, proofType, proofPath }: { proofName: string; proofType: string; proofPath: string }) {
-    return new StreamableFile(createReadStream(imageAbsPath(proofPath)), {
-      type: proofType,
-      disposition: `inline; filename="${proofName}"`,
+  private proofFile({ name, type, path }: { name: string; type: string; path: string }) {
+    return new StreamableFile(createReadStream(imageAbsPath(path)), {
+      type,
+      disposition: `inline; filename="${name.replace(/"/g, '')}"`,
     });
   }
 
   private async findPayment(programId: string, paymentId: string) {
     const payment = await this.prisma.participantPayment.findFirst({
       where: { id: paymentId, programId },
-      select: { userId: true, amount: true, paidAt: true, proofPath: true },
+      select: { userId: true, amount: true, paidAt: true },
     });
     if (!payment) throw new BadRequestException(['This payment does not exist.']);
     return payment;

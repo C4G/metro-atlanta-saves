@@ -5,7 +5,7 @@ import { CREDIT_BONUS_STAGE, midStageKey, MyPayout } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { pipe, switchMap, tap } from 'rxjs';
+import { catchError, forkJoin, map, of, pipe, switchMap, tap } from 'rxjs';
 import { MonthlyProgressStore } from './monthly-progress.store';
 import { DISPLAYABLE_PROOF_TYPES } from './program-payments.store';
 
@@ -14,11 +14,13 @@ export type MyPayoutStatus = 'saving' | 'ready' | 'paid';
 type MyPayoutState = {
   programId: string;
   payout: MyPayout | null;
-  proof: { url: string; isImage: boolean } | null;
+  proofs: MyProof[];
   proofLoading: boolean;
 };
 
-const initialState: MyPayoutState = { programId: '', payout: null, proof: null, proofLoading: false };
+export type MyProof = { id: string; url: string; name: string; isImage: boolean };
+
+const initialState: MyPayoutState = { programId: '', payout: null, proofs: [], proofLoading: false };
 
 export const myPayoutStatus = (payout: MyPayout, saved: number): MyPayoutStatus | null =>
   payout.payment ? 'paid' : payout.savingsGoal == null ? null : saved >= payout.savingsGoal ? 'ready' : 'saving';
@@ -44,6 +46,7 @@ export const MyPayoutStore = signalStore(
             label,
             amountLabel: money(paid?.amount ?? amount ?? 0),
             paymentId: paid?.id ?? null,
+            proofIds: (paid?.proofs ?? []).map(({ id }) => id),
             paidOnLabel: paid ? formatDate(paid.paidAt, 'MMM d, y', locale) : '',
           };
         };
@@ -68,24 +71,25 @@ export const MyPayoutStore = signalStore(
             paidOnLabel: formatDate(payment.paidAt, 'MMM d, y', locale),
             checkLabel: payment.checkNumber ? `#${payment.checkNumber}` : '',
             paidBy: payment.paidBy ?? '',
-            proofName: payment.proofName,
+            proofCount: payment.proofs.length,
           },
         };
       }),
     };
   }),
   withMethods((store, http = inject(HttpClient)) => {
-    const clearProof = () => {
-      const proof = store.proof();
-      if (proof) URL.revokeObjectURL(proof.url);
-      patchState(store, { proof: null });
+    const proofUrl = (proofId: string) =>
+      `/api/users-on-programs/program/${store.programId()}/my-payout/proofs/${proofId}`;
+    const clearProofs = () => {
+      store.proofs().forEach(({ url }) => URL.revokeObjectURL(url));
+      patchState(store, { proofs: [] });
     };
     return {
-      clearProof,
+      clearProofs,
       load: rxMethod<string>(
         pipe(
           tap((programId) => {
-            clearProof();
+            clearProofs();
             patchState(store, { programId, payout: null });
           }),
           switchMap((programId) =>
@@ -98,46 +102,50 @@ export const MyPayoutStore = signalStore(
           ),
         ),
       ),
-      openProof: (paymentId: string) =>
-        http
-          .get(`/api/users-on-programs/program/${store.programId()}/my-payout/proof`, {
-            params: { paymentId },
-            responseType: 'blob',
-          })
-          .subscribe({
-            next: (file) => {
-              const url = URL.createObjectURL(file);
-              window.open(url, '_blank', 'noopener');
-              setTimeout(() => URL.revokeObjectURL(url), 60_000);
-            },
-          }),
-      loadProof: rxMethod<void>(
+      openProof: (proofId: string) =>
+        http.get(proofUrl(proofId), { responseType: 'blob' }).subscribe({
+          next: (file) => {
+            const url = URL.createObjectURL(file);
+            window.open(url, '_blank', 'noopener');
+            setTimeout(() => URL.revokeObjectURL(url), 60_000);
+          },
+        }),
+      loadProofs: rxMethod<void>(
         pipe(
           tap(() => patchState(store, { proofLoading: true })),
-          switchMap(() =>
-            http
-              .get(`/api/users-on-programs/program/${store.programId()}/my-payout/proof`, { responseType: 'blob' })
-              .pipe(
-                tapResponse({
-                  next: (file) => {
-                    clearProof();
-                    patchState(store, {
-                      proof: {
-                        url: URL.createObjectURL(file),
-                        isImage: DISPLAYABLE_PROOF_TYPES.includes(
-                          file.type || store.payout()?.payment?.proofType || '',
-                        ),
-                      },
-                    });
-                  },
-                  error: () => patchState(store, { proof: null }),
-                  finalize: () => patchState(store, { proofLoading: false }),
-                }),
+          switchMap(() => {
+            const proofs = store.payout()?.payment?.proofs ?? [];
+            return forkJoin(
+              proofs.map((proof) =>
+                http.get(proofUrl(proof.id), { responseType: 'blob' }).pipe(
+                  map(
+                    (file): MyProof => ({
+                      id: proof.id,
+                      url: URL.createObjectURL(file),
+                      name: proof.name,
+                      isImage: DISPLAYABLE_PROOF_TYPES.includes(file.type || proof.type),
+                    }),
+                  ),
+                  catchError(() => of(null)),
+                ),
               ),
-          ),
+            ).pipe(
+              tap((loaded) => {
+                clearProofs();
+                patchState(store, {
+                  proofs: loaded.filter((proof): proof is MyProof => !!proof),
+                  proofLoading: false,
+                });
+              }),
+              catchError(() => {
+                patchState(store, { proofLoading: false });
+                return of([]);
+              }),
+            );
+          }),
         ),
       ),
     };
   }),
-  withHooks({ onDestroy: (store) => store.clearProof() }),
+  withHooks({ onDestroy: (store) => store.clearProofs() }),
 );

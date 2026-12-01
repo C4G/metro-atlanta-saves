@@ -105,14 +105,13 @@ describe('Participant payments', () => {
 
   it('stores the payment with its proof and adds it to the total paid out', async () => {
     const prisma = enrolled();
-    await serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, proof);
+    await serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, [proof]);
     expect(prisma.participantPayment.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           amount: 250.5,
           checkNumber: '1042',
-          proofName: 'check.jpg',
-          proofPath: 'images/abc.jpg',
+          proofs: { create: [{ name: 'check.jpg', type: 'image/jpeg', path: 'images/abc.jpg' }] },
           recordedById: 'staff-1',
           stage: 'final',
         }),
@@ -127,7 +126,7 @@ describe('Participant payments', () => {
     const prisma = enrolled();
     prisma.participantPayment.findUnique.mockResolvedValue({ id: 'payment-1' });
     await expect(
-      serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, proof),
+      serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, [proof]),
     ).rejects.toBeInstanceOf(ConflictException);
     expect(prisma.participantPayment.findUnique).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -139,11 +138,11 @@ describe('Participant payments', () => {
 
   it('records a mid-program payout as its own stage, and refuses stages the program does not have', async () => {
     const prisma = enrolled();
-    await serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', { ...body, stage: 'month-2' }, proof);
+    await serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', { ...body, stage: 'month-2' }, [proof]);
     expect(prisma.participantPayment.create.mock.calls[0][0].data.stage).toBe('month-2');
 
     await expect(
-      serviceWith(enrolled()).recordPayment('program-1', 'person-1', 'staff-1', { ...body, stage: 'month-4' }, proof),
+      serviceWith(enrolled()).recordPayment('program-1', 'person-1', 'staff-1', { ...body, stage: 'month-4' }, [proof]),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -157,7 +156,7 @@ describe('Participant payments', () => {
       program: { name: 'Pilot' },
     });
     const mail = mailer();
-    const payment = await serviceWith(prisma, mail).recordPayment('program-1', 'person-1', 'staff-1', body, proof);
+    const payment = await serviceWith(prisma, mail).recordPayment('program-1', 'person-1', 'staff-1', body, [proof]);
     expect(mail.sendPaymentRecorded).toHaveBeenCalledWith(
       expect.objectContaining({ email: 'jordan@example.org', programName: 'Pilot', amount: 1000 }),
     );
@@ -176,7 +175,7 @@ describe('Participant payments', () => {
     const payment = await serviceWith(
       prisma,
       mailer(jest.fn().mockRejectedValue(new Error('smtp down'))),
-    ).recordPayment('program-1', 'person-1', 'staff-1', body, proof);
+    ).recordPayment('program-1', 'person-1', 'staff-1', body, [proof]);
     expect(payment).toEqual({ id: 'payment-1' });
     expect(prisma.participantPayment.update).not.toHaveBeenCalled();
   });
@@ -189,14 +188,50 @@ describe('Participant payments', () => {
     );
   });
 
-  it('swaps the proof and asks the participant to look again', async () => {
-    const prisma = enrolled();
-    await serviceWith(prisma).replacePaymentProof('program-1', 'payment-1', proof);
+  it('adds more proof and asks the participant to look again', async () => {
+    const prisma = enrolled({ paymentProof: { count: jest.fn().mockResolvedValue(1) } });
+    const second = { ...proof, originalname: 'receipt.pdf', mimetype: 'application/pdf', path: 'def.pdf' };
+    await serviceWith(prisma).addPaymentProofs('program-1', 'payment-1', [proof, second]);
     expect(prisma.participantPayment.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: { proofName: 'check.jpg', proofType: 'image/jpeg', proofPath: 'images/abc.jpg', proofViewedAt: null },
+        data: {
+          proofs: {
+            create: [
+              { name: 'check.jpg', type: 'image/jpeg', path: 'images/abc.jpg' },
+              { name: 'receipt.pdf', type: 'application/pdf', path: 'images/def.pdf' },
+            ],
+          },
+          proofViewedAt: null,
+        },
       }),
     );
+  });
+
+  it('allows up to ten proof files on a payment', async () => {
+    const prisma = enrolled({ paymentProof: { count: jest.fn().mockResolvedValue(9) } });
+    await expect(serviceWith(prisma).addPaymentProofs('program-1', 'payment-1', [proof, proof])).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(prisma.participantPayment.update).not.toHaveBeenCalled();
+  });
+
+  it('removes a proof but always keeps at least one', async () => {
+    const remove = jest.fn().mockResolvedValue({});
+    const findMany = jest.fn().mockResolvedValue([
+      { id: 'proof-1', path: 'images/a.jpg' },
+      { id: 'proof-2', path: 'images/b.jpg' },
+    ]);
+    const prisma = enrolled({ paymentProof: { findMany, delete: remove } });
+    Object.assign(prisma.participantPayment, { findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 'payment-1' }) });
+    await serviceWith(prisma).removePaymentProof('program-1', 'payment-1', 'proof-2');
+    expect(remove).toHaveBeenCalledWith({ where: { id: 'proof-2' } });
+
+    findMany.mockResolvedValue([{ id: 'proof-1', path: 'images/a.jpg' }]);
+    remove.mockClear();
+    await expect(serviceWith(prisma).removePaymentProof('program-1', 'payment-1', 'proof-1')).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('shows participants their own payout and goal only when they are in the program', async () => {
@@ -221,15 +256,17 @@ describe('Participant payments', () => {
   });
 
   it('notes the first time a participant opens their proof', async () => {
-    const prisma = enrolled();
-    prisma.participantPayment.findFirst.mockResolvedValue({
-      id: 'payment-1',
-      proofName: 'check.jpg',
-      proofType: 'image/jpeg',
-      proofPath: 'images/abc.jpg',
-      proofViewedAt: null,
+    const findFirst = jest.fn().mockResolvedValue({
+      name: 'check.jpg',
+      type: 'image/jpeg',
+      path: 'images/abc.jpg',
+      payment: { id: 'payment-1', proofViewedAt: null },
     });
-    await serviceWith(prisma).getMyPayoutProof('program-1', 'person-1');
+    const prisma = enrolled({ paymentProof: { findFirst } });
+    await serviceWith(prisma).getMyPayoutProof('program-1', 'person-1', 'proof-1');
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 'proof-1', payment: { programId: 'program-1', userId: 'person-1' } } }),
+    );
     expect(prisma.participantPayment.update).toHaveBeenCalledWith({
       where: { id: 'payment-1' },
       data: { proofViewedAt: expect.any(Date) },
@@ -239,7 +276,7 @@ describe('Participant payments', () => {
   it('refuses payments for people outside the program', async () => {
     const prisma = enrolled({ usersOnPrograms: { findUnique: jest.fn().mockResolvedValue(null), update: jest.fn() } });
     await expect(
-      serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, proof),
+      serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, [proof]),
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
@@ -271,7 +308,7 @@ describe('Participant payments', () => {
         'program-1',
         'person-1',
         body,
-        { ...proof, path: '/tmp/none' },
+        [{ ...proof, path: '/tmp/none' }],
       ),
     ).rejects.toBeInstanceOf(UnauthorizedException);
     expect(record).not.toHaveBeenCalled();
@@ -283,7 +320,8 @@ describe('Participant payments', () => {
     'getPayments',
     'recordPayment',
     'updatePayment',
-    'replacePaymentProof',
+    'addPaymentProofs',
+    'removePaymentProof',
     'getPaymentProof',
   ] as const)('guards %s with session and staff roles', (method) => {
     expect(Reflect.getMetadata(GUARDS_METADATA, UsersOnProgramsController.prototype[method])).toEqual([

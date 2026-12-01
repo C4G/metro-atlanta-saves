@@ -12,8 +12,10 @@ const paid: MyPayout['payment'] = {
   paidAt: new Date(2026, 10, 12, 12),
   checkNumber: '1048',
   paidBy: 'Frontline Housing',
-  proofName: 'check.jpg',
-  proofType: 'image/jpeg',
+  proofs: [
+    { id: 'proof-1', name: 'check.jpg', type: 'image/jpeg' },
+    { id: 'proof-2', name: 'stub.pdf', type: 'application/pdf' },
+  ],
   stage: 'final',
 };
 
@@ -79,8 +81,16 @@ describe('MyPayoutStore', () => {
         amountLabel: '$200',
         paymentId: 'payment-2',
         paidOnLabel: 'Nov 12, 2026',
+        proofIds: ['proof-1', 'proof-2'],
       },
-      { key: 'credit-bonus', label: 'Credit bonus', amountLabel: '$100', paymentId: null, paidOnLabel: '' },
+      {
+        key: 'credit-bonus',
+        label: 'Credit bonus',
+        amountLabel: '$100',
+        paymentId: null,
+        paidOnLabel: '',
+        proofIds: [],
+      },
     ]);
   });
 
@@ -103,17 +113,21 @@ describe('MyPayoutStore', () => {
     expect(store.view()).toBeNull();
   });
 
-  it('describes the payment and loads the check photo', () => {
+  it('describes the payment and loads every proof', () => {
     http.expectOne(url).flush({ savingsGoal: 1000, payment: paid });
     expect(store.view()?.payment).toEqual({
       amountLabel: '$1,000.00',
       paidOnLabel: 'Nov 12, 2026',
       checkLabel: '#1048',
       paidBy: 'Frontline Housing',
-      proofName: 'check.jpg',
+      proofCount: 2,
     });
-    store.loadProof();
-    http.expectOne(`${url}/proof`).flush(new Blob(['x'], { type: 'image/jpeg' }));
-    expect(store.proof()).toEqual({ url: 'blob:check', isImage: true });
+    store.loadProofs();
+    http.expectOne(`${url}/proofs/proof-1`).flush(new Blob(['x'], { type: 'image/jpeg' }));
+    http.expectOne(`${url}/proofs/proof-2`).flush(new Blob(['y'], { type: 'application/pdf' }));
+    expect(store.proofs()).toEqual([
+      { id: 'proof-1', url: 'blob:check', name: 'check.jpg', isImage: true },
+      { id: 'proof-2', url: 'blob:check', name: 'stub.pdf', isImage: false },
+    ]);
   });
 });
