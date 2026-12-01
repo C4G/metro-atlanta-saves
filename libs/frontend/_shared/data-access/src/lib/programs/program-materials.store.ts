@@ -148,7 +148,7 @@ export const ProgramMaterialsStore = signalStore(
     const currentMonth = computed(() => {
       const program = programs.program();
       const current = program?.id === programId() ? program : null;
-      return Math.max(1, monthOfProgram(current?.startDate, new Date()));
+      return Math.max(1, monthOfProgram(current?.startDate, new Date(), current?.monthDates));
     });
     return {
       currentMonth,

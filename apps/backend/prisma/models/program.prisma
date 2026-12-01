@@ -20,6 +20,7 @@ model Program {
   payments               ParticipantPayment[]
   sessions               ProgramSession[]
   setup                  Json?
+  monthDates             Json?
   workshops              String[]                @default([])
   template               ProgramTemplate?        @relation(fields: [templateId], references: [id], onDelete: SetNull)
   templateId             String?

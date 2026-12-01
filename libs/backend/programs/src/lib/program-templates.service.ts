@@ -13,7 +13,7 @@ import {
 import { Prisma } from '@mas/prisma-client';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { SaveTemplateDto, TemplateFromProgramDto } from './dto/program-setup.dto';
-import { dayOfMonthFor, programMonths } from './program-dates';
+import { dayOfMonthFor, programMonthDates, programMonths } from './program-dates';
 
 const TEMPLATE_INCLUDE = {
   updatedBy: { select: { firstName: true, lastName: true } },
@@ -89,6 +89,7 @@ export class ProgramTemplatesService {
         setup: true,
         workshops: true,
         startDate: true,
+        monthDates: true,
         checkpointNames: { select: { name: true } },
         Requirement: {
           where: { month: { not: null } },
@@ -117,7 +118,9 @@ export class ProgramTemplatesService {
       },
     });
     if (!program) throw new NotFoundException(['This program no longer exists.']);
-    const start = program.startDate ? zonedDateInput(program.startDate, DEFAULT_SESSION_TIME_ZONE) : null;
+    const months = Math.max(programMonths(program.checkpointNames), 1);
+    const dates = programMonthDates(program, months);
+    const start = dates.length ? dates : null;
     const tasks: TemplateTask[] = program.Requirement.map((task) => {
       const month = task.month ?? 1;
       const dueDay =
@@ -146,7 +149,7 @@ export class ProgramTemplatesService {
       {
         name: body.name,
         description: body.description ?? null,
-        months: Math.max(programMonths(program.checkpointNames), 1),
+        months,
         setup: resolveSetup(program.setup),
         workshops: program.workshops,
         tasks,

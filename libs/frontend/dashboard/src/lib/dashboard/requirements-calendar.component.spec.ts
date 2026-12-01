@@ -100,6 +100,7 @@ describe('RequirementsCalendarComponent', () => {
     expect(timeline?.textContent).toContain('In 3 days');
 
     viewButton(element, 'Month').click();
+    if (start.getMonth() !== new Date().getMonth()) fixture.componentInstance.changeMonth(1);
     fixture.detectChanges();
     const sessionDay = Array.from(element.querySelectorAll<HTMLButtonElement>('button[aria-pressed]')).find((button) =>
       button.getAttribute('aria-label')?.includes('1 session'),

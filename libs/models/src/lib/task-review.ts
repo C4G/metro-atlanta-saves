@@ -1,3 +1,4 @@
+import { MonthDates } from './program-months';
 import { ProgramSetup } from './program-setup';
 import {
   Checkpoint,
@@ -26,6 +27,7 @@ export type ProgramMonth = { name: string; number: number };
 
 export type TaskReviewData = {
   startDate: Date | string | null;
+  monthDates: MonthDates[];
   months: ProgramMonth[];
   requirements: Pick<
     Requirement,

@@ -1,13 +1,22 @@
 import { PrismaService } from '@mas/backend-prisma';
 import { imageAbsPath } from '@mas/backend-shared';
 import {
+  addDays,
+  clampToMonth,
+  daysBetween,
   DEFAULT_PROGRAM_MONTHS,
   DEFAULT_SESSION_TIME_ZONE,
+  MonthDates,
+  monthDatesFor,
+  monthDatesProblem,
   resolveSetup,
+  savedMonthDates,
   savingsGoalFor,
+  shiftMonthDates,
   templateSessionsFrom,
   templateTasksFrom,
   zonedDateInput,
+  zonedTimeInput,
   zonedTimeToUtc,
 } from '@mas/models';
 import { Prisma } from '@mas/prisma-client';
@@ -15,7 +24,15 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { unlink } from 'node:fs/promises';
 import { CreateProgramDto } from './dto/create-program.dto';
 import { ProgramSetupDto } from './dto/program-setup.dto';
-import { dayInMonth, dueDateFor, programEndDate, programMonths } from './program-dates';
+import {
+  dayInMonth,
+  dueDateFor,
+  programEndDate,
+  programMonthDates,
+  programMonths,
+  programStartDate,
+  startIsoOf,
+} from './program-dates';
 import { EnrollDto } from './dto/enroll.dto';
 import { UpdateProgramDto } from './dto/update-program.dto';
 import { SaveMonthlyPlanDto } from './dto/save-monthly-plan.dto';
@@ -110,13 +127,14 @@ export class ProgramsService {
     const length = months ?? template?.months ?? DEFAULT_PROGRAM_MONTHS;
     const chosen = resolveSetup(setup ?? template?.setup);
     const startDate = program.startDate ? new Date(program.startDate) : null;
+    const dates = monthDatesFor(startIsoOf(startDate), length);
     const created = await this.prismaService.program.create({
       data: {
         name: program.name,
         description: program.description,
         partnerId,
         startDate,
-        endDate: program.endDate ? new Date(program.endDate) : startDate ? programEndDate(startDate, length) : null,
+        endDate: program.endDate ? new Date(program.endDate) : programEndDate(dates),
         setup: chosen,
         workshops: workshops ?? template?.workshops ?? [],
         savingsGoal: savingsGoalFor(chosen, length),
@@ -124,7 +142,7 @@ export class ProgramsService {
       },
     });
     await this.saveMonthlyPlan(created.id, { months: length, assignments: [] });
-    if (template) await this.applyTemplatePlan(created.id, startDate, template);
+    if (template) await this.applyTemplatePlan(created.id, dates, template);
     return this.findOne(created.id);
   }
 
@@ -148,12 +166,12 @@ export class ProgramsService {
 
   private async applyTemplatePlan(
     programId: string,
-    startDate: Date | null,
+    dates: MonthDates[],
     template: { tasks: Prisma.JsonValue; sessions: Prisma.JsonValue },
   ) {
     const tasks = templateTasksFrom(template.tasks);
     const sessions = templateSessionsFrom(template.sessions);
-    const start = startDate ? zonedDateInput(startDate, DEFAULT_SESSION_TIME_ZONE) : null;
+    const start = dates.length ? dates : null;
     if (tasks.length) {
       await this.prismaService.requirement.createMany({
         data: tasks.map((task) => ({
@@ -305,27 +323,100 @@ export class ProgramsService {
     return program;
   }
 
-  async update(id: string, { months, checkpointNames, ...body }: UpdateProgramDto) {
+  async update(id: string, { months, checkpointNames, monthDates, ...body }: UpdateProgramDto) {
+    const before = await this.findOne(id);
+    const beforeDates = programMonthDates(before, programMonths(before.checkpointNames));
     if (months !== undefined) await this.saveMonthlyPlan(id, { months, assignments: [] });
-    const current = await this.findOne(id);
-    const length = programMonths(current.checkpointNames);
-    const startDate =
-      body.startDate === undefined ? current.startDate : body.startDate ? new Date(body.startDate) : null;
-    return await this.prismaService.program.update({
-      where: { id },
-      data: {
-        ...body,
-        ...(months !== undefined && {
-          endDate: startDate ? programEndDate(startDate, length) : current.endDate,
-          savingsGoal: savingsGoalFor(resolveSetup(current.setup), length),
-        }),
-        updatedAt: new Date(),
-        ...(checkpointNames && { checkpointNames: { set: checkpointNames } }),
-      },
-      include: {
-        checkpointNames: true,
-      },
+    const length = months ?? programMonths(before.checkpointNames);
+    const requestedStart =
+      body.startDate === undefined ? before.startDate : body.startDate ? new Date(body.startDate) : null;
+    const saved = savedMonthDates(before.monthDates);
+    const custom =
+      monthDates !== undefined
+        ? monthDates
+        : saved.length && requestedStart && before.startDate
+          ? shiftMonthDates(saved, daysBetween(startIsoOf(before.startDate) ?? '', startIsoOf(requestedStart) ?? ''))
+          : saved.length
+            ? saved
+            : null;
+    if (custom && !custom.length) throw new BadRequestException(['Add dates for at least Month 1.']);
+    const dates = monthDatesFor(startIsoOf(requestedStart), length, custom);
+    const problem = custom ? monthDatesProblem(dates) : null;
+    if (problem) throw new BadRequestException([problem]);
+    const datesMoved = JSON.stringify(beforeDates) !== JSON.stringify(dates);
+    const customChanged = JSON.stringify(saved) !== JSON.stringify(custom ? dates : []);
+    return this.prismaService.$transaction(async (tx) => {
+      if (datesMoved) await this.moveWithMonths(tx, id, beforeDates, dates);
+      return tx.program.update({
+        where: { id },
+        data: {
+          ...body,
+          ...(custom && { startDate: programStartDate(dates) }),
+          ...(customChanged && { monthDates: custom ? dates : Prisma.DbNull }),
+          ...(datesMoved && { endDate: programEndDate(dates) ?? before.endDate }),
+          ...(months !== undefined && { savingsGoal: savingsGoalFor(resolveSetup(before.setup), length) }),
+          updatedAt: new Date(),
+          ...(checkpointNames && { checkpointNames: { set: checkpointNames } }),
+        },
+        include: {
+          checkpointNames: true,
+        },
+      });
     });
+  }
+
+  private async moveWithMonths(
+    tx: Prisma.TransactionClient,
+    programId: string,
+    before: MonthDates[],
+    after: MonthDates[],
+  ) {
+    const moved = before
+      .map((from, index) => ({ month: index + 1, from, to: after[index] }))
+      .filter(({ from, to }) => to && (from.start !== to.start || from.end !== to.end));
+    if (!moved.length) return;
+    const byMonth = new Map(moved.map((item) => [item.month, item]));
+    const months = [...byMonth.keys()];
+    const target = (month: number, iso: string) => {
+      const change = byMonth.get(month);
+      if (!change) return iso;
+      const moved = addDays(iso, daysBetween(change.from.start, change.to.start));
+      return clampToMonth(iso, change.from) === iso ? clampToMonth(moved, change.to) : moved;
+    };
+    const tasks = await tx.requirement.findMany({
+      where: { programId, month: { in: months }, dueAt: { not: null } },
+      select: { id: true, month: true, dueAt: true },
+    });
+    for (const task of tasks) {
+      if (!task.dueAt || !task.month) continue;
+      const from = zonedDateInput(task.dueAt, DEFAULT_SESSION_TIME_ZONE);
+      const to = target(task.month, from);
+      if (to === from) continue;
+      await tx.requirement.update({
+        where: { id: task.id },
+        data: {
+          dueAt: zonedTimeToUtc(to, zonedTimeInput(task.dueAt, DEFAULT_SESSION_TIME_ZONE), DEFAULT_SESSION_TIME_ZONE),
+          updatedAt: new Date(),
+        },
+      });
+    }
+    const sessions = await tx.programSession.findMany({
+      where: { programId, month: { in: months } },
+      select: { id: true, month: true, startsAt: true, endsAt: true, timeZone: true },
+    });
+    for (const session of sessions) {
+      const from = zonedDateInput(session.startsAt, session.timeZone);
+      const to = target(session.month, from);
+      if (to === from) continue;
+      const endDay = addDays(to, daysBetween(from, zonedDateInput(session.endsAt, session.timeZone)));
+      await tx.programSession.update({
+        where: { id: session.id },
+        data: {
+          startsAt: zonedTimeToUtc(to, zonedTimeInput(session.startsAt, session.timeZone), session.timeZone),
+          endsAt: zonedTimeToUtc(endDay, zonedTimeInput(session.endsAt, session.timeZone), session.timeZone),
+        },
+      });
+    }
   }
 
   async saveMonthlyPlan(

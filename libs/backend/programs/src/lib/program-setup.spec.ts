@@ -2,27 +2,52 @@ jest.mock('@mas/backend-shared', () => ({ imageAbsPath: (path: string) => `/uplo
 
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { DEFAULT_PROGRAM_SETUP, ProgramSetup } from '@mas/models';
+import { DEFAULT_PROGRAM_SETUP, monthDatesFor, monthDatesProblem, monthForDate, ProgramSetup } from '@mas/models';
 import { ProgramSetupDto, SaveTemplateDto } from './dto/program-setup.dto';
-import { dayInMonth, dayOfMonthFor, dueDateFor, monthStart, programEndDate, programMonths } from './program-dates';
+import { dayInMonth, dayOfMonthFor, dueDateFor, programEndDate, programMonths } from './program-dates';
 import { ProgramTemplatesService } from './program-templates.service';
 import { ProgramsService } from './programs.service';
 
 const setup = (overrides: Partial<ProgramSetup> = {}): ProgramSetup => ({ ...DEFAULT_PROGRAM_SETUP, ...overrides });
 
 describe('program dates', () => {
-  it('finds each program month and day from the start date', () => {
-    expect(monthStart('2027-01-31', 2)).toBe('2027-02-28');
-    expect(monthStart('2027-03-01', 6)).toBe('2027-08-01');
-    expect(dayInMonth('2027-03-01', 2, 10)).toBe('2027-04-10');
-    expect(dayOfMonthFor('2027-03-01', 2, '2027-04-10')).toBe(10);
+  it('finds each automatic program month and day from the start date', () => {
+    expect(monthDatesFor('2027-01-31', 2)[1]).toEqual({ start: '2027-02-28', end: '2027-03-30' });
+    expect(monthDatesFor('2027-03-01', 6)[5]).toEqual({ start: '2027-08-01', end: '2027-08-31' });
+    expect(dayInMonth(monthDatesFor('2027-03-01', 2), 2, 10)).toBe('2027-04-10');
+    expect(dayOfMonthFor(monthDatesFor('2027-03-01', 2), 2, '2027-04-10')).toBe(10);
     expect(programMonths([{ name: 'Month 1' }, { name: 'Month 6' }, { name: 'Lunch Receipt' }])).toBe(6);
   });
 
-  it('dues tasks at the end of the day in Atlanta and ends the program the day before the next month', () => {
-    expect(dueDateFor('2027-03-01', 1, 10).toISOString()).toBe('2027-03-11T04:59:00.000Z');
-    expect(dueDateFor('2027-03-01', 2, 10).toISOString()).toBe('2027-04-11T03:59:00.000Z');
-    expect(programEndDate(new Date('2027-03-01T05:00:00.000Z'), 6).toISOString().slice(0, 10)).toBe('2027-08-31');
+  it('dues tasks at the end of the day in Atlanta and ends the program on the last month’s last day', () => {
+    const dates = monthDatesFor('2027-03-01', 6);
+    expect(dueDateFor(dates, 1, 10).toISOString()).toBe('2027-03-11T04:59:00.000Z');
+    expect(dueDateFor(dates, 2, 10).toISOString()).toBe('2027-04-11T03:59:00.000Z');
+    expect(programEndDate(dates)?.toISOString().slice(0, 10)).toBe('2027-08-31');
+  });
+
+  it('uses saved month dates and continues automatically after them', () => {
+    const saved = [
+      { start: '2027-03-01', end: '2027-03-31' },
+      { start: '2027-04-15', end: '2027-05-14' },
+    ];
+    const dates = monthDatesFor('2027-03-01', 3, saved);
+    expect(dates[2]).toEqual({ start: '2027-05-15', end: '2027-06-14' });
+    expect(dayInMonth(dates, 2, 1)).toBe('2027-04-15');
+    expect(monthForDate(dates, '2027-04-05')).toBe(1);
+    expect(monthForDate(dates, '2027-04-15')).toBe(2);
+  });
+
+  it('explains month dates that overlap or run backwards', () => {
+    expect(monthDatesProblem([{ start: '2027-03-10', end: '2027-03-01' }])).toBe(
+      'Month 1 must end on or after the day it starts.',
+    );
+    expect(
+      monthDatesProblem([
+        { start: '2027-03-01', end: '2027-03-31' },
+        { start: '2027-03-31', end: '2027-04-30' },
+      ]),
+    ).toBe('Month 2 must start after Month 1 ends.');
   });
 });
 
