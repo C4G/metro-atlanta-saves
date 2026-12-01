@@ -11,3 +11,4 @@ export * from './lib/user-full';
 export * from './lib/user-on-program-agg';
 export * from './lib/users-names-only';
 export * from './lib/users-on-programs-with-name';
+export * from './lib/program-session';

@@ -1,0 +1,19 @@
+model ProgramSession {
+  id                 String    @id @default(uuid())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
+  program            Program   @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId          String
+  month              Int
+  name               String
+  startsAt           DateTime
+  endsAt             DateTime
+  timeZone           String    @default("America/New_York")
+  place              String?
+  link               String?
+  reminderDaysBefore Int?
+  reminderSentAt     DateTime?
+
+  @@index([programId, startsAt])
+  @@map("program_sessions")
+}
