@@ -24,6 +24,7 @@ const payment = (overrides: Partial<ParticipantPayment>): ParticipantPayment => 
   proofType: 'image/jpeg',
   notifiedAt: null,
   proofViewedAt: null,
+  stage: 'final',
   recordedBy: { id: 'staff-1', firstName: 'Dana', lastName: 'Brooks' },
   ...overrides,
 });

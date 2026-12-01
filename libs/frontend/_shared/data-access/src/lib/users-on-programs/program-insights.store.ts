@@ -1,3 +1,4 @@
+import { resolveSetup } from '@mas/models';
 import { formatCurrency } from '@angular/common';
 import { computed, inject, LOCALE_ID } from '@angular/core';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
@@ -89,6 +90,10 @@ export const ProgramInsightsStore = signalStore(
     ) => {
       const money = (value: number, digits = '1.0-0') => formatCurrency(value, locale, '$', 'USD', digits);
       const goal = computed(() => programs.program()?.savingsGoal ?? null);
+      const tracksCredit = computed(() => resolveSetup(programs.program()?.setup).creditScore);
+      const CREDIT_LABELS = new Set(['Credit score', 'Credit change', 'Avg credit change', 'Credit improved']);
+      const withoutCredit = <T>(items: T[], label: (item: T) => string) =>
+        tracksCredit() ? items : items.filter((item) => !CREDIT_LABELS.has(label(item)));
       const periodMonths = computed(() => {
         const current = review.currentMonth();
         const first = period() === 'month' ? current : period() === 'quarter' ? Math.max(1, current - 2) : 1;
@@ -168,6 +173,7 @@ export const ProgramInsightsStore = signalStore(
         }));
       };
       return {
+        tracksCredit,
         periodLabel: computed(() => INSIGHTS_PERIODS.find(({ value }) => value === period())?.label ?? ''),
         kpis: computed(() => {
           const all = people();
@@ -177,38 +183,41 @@ export const ProgramInsightsStore = signalStore(
           const scored = all.flatMap(({ delta }) => (delta === null ? [] : [delta]));
           const average = scored.length ? scored.reduce((sum, delta) => sum + delta, 0) / scored.length : null;
           const notSaving = all.filter(({ saved }) => !saved).length;
-          return [
-            {
-              label: 'Tasks complete',
-              value: possible ? `${Math.round((done / possible) * 100)}%` : '—',
-              tone: 'ink',
-            },
-            {
-              label: 'Total saved',
-              value: money(total),
-              tone: 'ink',
-            },
-            {
-              label: 'Average saved',
-              value: money(all.length ? Math.round(total / all.length) : 0),
-              tone: 'ink',
-            },
-            {
-              label: 'Avg credit change',
-              value: average === null ? '—' : signed(Number(average.toFixed(1))),
-              tone: average !== null && average > 0 ? 'brand' : 'ink',
-            },
-            {
-              label: 'Credit improved',
-              value: scored.length ? `${scored.filter((delta) => delta > 0).length} of ${scored.length}` : '—',
-              tone: 'ink',
-            },
-            {
-              label: 'Not saving yet',
-              value: String(notSaving),
-              tone: notSaving ? 'warn' : 'ink',
-            },
-          ];
+          return withoutCredit(
+            [
+              {
+                label: 'Tasks complete',
+                value: possible ? `${Math.round((done / possible) * 100)}%` : '—',
+                tone: 'ink',
+              },
+              {
+                label: 'Total saved',
+                value: money(total),
+                tone: 'ink',
+              },
+              {
+                label: 'Average saved',
+                value: money(all.length ? Math.round(total / all.length) : 0),
+                tone: 'ink',
+              },
+              {
+                label: 'Avg credit change',
+                value: average === null ? '—' : signed(Number(average.toFixed(1))),
+                tone: average !== null && average > 0 ? 'brand' : 'ink',
+              },
+              {
+                label: 'Credit improved',
+                value: scored.length ? `${scored.filter((delta) => delta > 0).length} of ${scored.length}` : '—',
+                tone: 'ink',
+              },
+              {
+                label: 'Not saving yet',
+                value: String(notSaving),
+                tone: notSaving ? 'warn' : 'ink',
+              },
+            ],
+            ({ label }) => label,
+          );
         }),
         savingsByMonth: computed(() => {
           const totals = review.months().map(({ number, name }) => {
@@ -270,36 +279,43 @@ export const ProgramInsightsStore = signalStore(
             }),
           };
         }),
-        boards: computed(() => [
-          {
-            id: 'savers',
-            title: 'Top 5 savers',
-            rows: top(
-              people()
-                .filter(({ saved }) => saved > 0)
-                .sort((a, b) => b.saved - a.saved)
-                .map(({ id, name, initials, saved }) => ({ id, name, initials, value: saved })),
-              (value) => money(value),
-            ),
-            empty: 'No savings recorded yet.',
-          },
-          {
-            id: 'credit',
-            title: 'Top 5 credit score gains',
-            rows: top(
-              people()
-                .flatMap(({ id, name, initials, delta }) =>
-                  delta !== null && delta > 0 ? [{ id, name, initials, value: delta }] : [],
-                )
-                .sort((a, b) => b.value - a.value),
-              signed,
-            ),
-            empty: 'No credit score gains yet.',
-          },
-        ]),
-        sorts: computed(() => SORTS.map((option) => ({ ...option, isActive: option.value === sort() }))),
+        boards: computed(() =>
+          [
+            {
+              id: 'savers',
+              title: 'Top 5 savers',
+              rows: top(
+                people()
+                  .filter(({ saved }) => saved > 0)
+                  .sort((a, b) => b.saved - a.saved)
+                  .map(({ id, name, initials, saved }) => ({ id, name, initials, value: saved })),
+                (value) => money(value),
+              ),
+              empty: 'No savings recorded yet.',
+            },
+            {
+              id: 'credit',
+              title: 'Top 5 credit score gains',
+              rows: top(
+                people()
+                  .flatMap(({ id, name, initials, delta }) =>
+                    delta !== null && delta > 0 ? [{ id, name, initials, value: delta }] : [],
+                  )
+                  .sort((a, b) => b.value - a.value),
+                signed,
+              ),
+              empty: 'No credit score gains yet.',
+            },
+          ].filter(({ id }) => tracksCredit() || id !== 'credit'),
+        ),
+        sorts: computed(() =>
+          SORTS.filter(({ value }) => tracksCredit() || value !== 'credit').map((option) => ({
+            ...option,
+            isActive: option.value === sort(),
+          })),
+        ),
         columns: computed(() =>
-          TABLE_COLUMNS.map(({ label, sort: column }) => {
+          withoutCredit(TABLE_COLUMNS, ({ label }) => label).map(({ label, sort: column }) => {
             const isSorted = column === sort();
             return {
               label,
@@ -314,9 +330,7 @@ export const ProgramInsightsStore = signalStore(
             [
               'Participant',
               'Saved',
-              'First credit score',
-              'Latest credit score',
-              'Credit change',
+              ...(tracksCredit() ? ['First credit score', 'Latest credit score', 'Credit change'] : []),
               'Tasks done',
               'Receipts',
               'Payout',
@@ -324,9 +338,7 @@ export const ProgramInsightsStore = signalStore(
             ...table().map((row) => [
               row.name,
               row.saved.toFixed(2),
-              row.scores.at(0) ?? '',
-              row.scores.at(-1) ?? '',
-              row.delta ?? '',
+              ...(tracksCredit() ? [row.scores.at(0) ?? '', row.scores.at(-1) ?? '', row.delta ?? ''] : []),
               `${row.tasksDone}/${row.taskTotal}`,
               row.receipts,
               row.payoutLabel,

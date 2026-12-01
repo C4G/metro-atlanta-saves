@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, LOCALE_ID } from '@angular/core';
-import { ParticipantPayment } from '@mas/models';
+import { FINAL_STAGE, ParticipantPayment } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
@@ -17,6 +17,7 @@ export type PaymentDetails = {
 
 export type PaymentForm = PaymentDetails & {
   userId: string;
+  stage?: string;
   proof: File;
   onSaved: (payment: ParticipantPayment) => void;
 };
@@ -56,7 +57,15 @@ export const paymentDateInput = (value: Date | string) => {
 };
 
 export const paymentsByParticipant = (payments: ParticipantPayment[]) =>
-  new Map(payments.map((payment) => [payment.userId, payment]));
+  new Map(
+    payments.filter(({ stage }) => (stage ?? FINAL_STAGE) === FINAL_STAGE).map((payment) => [payment.userId, payment]),
+  );
+
+const allPaymentsByParticipant = (payments: ParticipantPayment[]) => {
+  const grouped = new Map<string, ParticipantPayment[]>();
+  for (const payment of payments) grouped.set(payment.userId, [...(grouped.get(payment.userId) ?? []), payment]);
+  return grouped;
+};
 
 const errorMessage = (error: unknown, fallback: string) =>
   error instanceof HttpErrorResponse && Array.isArray(error.error?.message) && error.error.message[0]
@@ -75,6 +84,7 @@ export const ProgramPaymentsStore = signalStore(
   withState(initialState),
   withComputed(({ payments }, locale = inject(LOCALE_ID)) => ({
     byParticipant: computed(() => paymentsByParticipant(payments())),
+    allByParticipant: computed(() => allPaymentsByParticipant(payments())),
     views: computed(
       () =>
         new Map(
@@ -134,9 +144,10 @@ export const ProgramPaymentsStore = signalStore(
       record: rxMethod<PaymentForm>(
         pipe(
           tap(() => patchState(store, { saving: true, error: '' })),
-          exhaustMap(({ userId, proof, onSaved, ...details }) => {
+          exhaustMap(({ userId, proof, onSaved, stage, ...details }) => {
             const form = new FormData();
             Object.entries(detailsForm(details)).forEach(([key, value]) => value && form.append(key, value));
+            if (stage) form.append('stage', stage);
             form.append('proof', proof);
             return http.post<ParticipantPayment>(`${base()}/participants/${userId}/payments`, form).pipe(
               tapResponse({

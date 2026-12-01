@@ -1,0 +1,85 @@
+import { TestBed } from '@angular/core/testing';
+import { DEFAULT_PROGRAM_SETUP, ProgramSetup } from '@mas/models';
+import { nextMidMonth, payoutSummary, positive, SetupEditorComponent } from './setup-editor.component';
+import { setupSummaryRows } from './setup-summary.component';
+import { addWorkshop } from './workshops-editor.component';
+
+const setup = (overrides: Partial<ProgramSetup> = {}): ProgramSetup => ({ ...DEFAULT_PROGRAM_SETUP, ...overrides });
+
+describe('setup helpers', () => {
+  it('describes when the match is paid', () => {
+    expect(payoutSummary(setup())).toBe('Participants get the whole match, up to $600, at graduation.');
+    expect(payoutSummary(setup({ matchCap: 500, midPayouts: [{ month: 2, amount: 200, proof: true }] }))).toBe(
+      'Participants get $200 after month 2, then the rest, up to $300, at graduation.',
+    );
+  });
+
+  it('picks the next free month for a payout before graduation', () => {
+    expect(nextMidMonth(setup(), 6)).toBe(2);
+    expect(nextMidMonth(setup({ midPayouts: [{ month: 2, amount: 200, proof: true }] }), 6)).toBe(3);
+    expect(nextMidMonth(setup(), 1)).toBeNull();
+  });
+
+  it('reads money typed by staff', () => {
+    expect(positive('$1,500', 100)).toBe(1500);
+    expect(positive('abc', 100)).toBe(100);
+    expect(positive('-5', 100)).toBe(100);
+  });
+
+  it('summarises a setup for partner staff, marking what is off', () => {
+    const rows = setupSummaryRows(setup({ creditScore: false, creditBonus: null, income: false }), 5);
+    expect(rows.find(({ label }) => label === 'Savings goal')?.value).toBe('$100 every month, $500 in all');
+    expect(rows.find(({ label }) => label === 'Credit score')).toEqual(
+      expect.objectContaining({ value: 'Off · participants aren’t asked for a credit score', on: false }),
+    );
+    expect(setupSummaryRows(setup({ creditBonus: null }), 6).find(({ label }) => label === 'Credit score')?.value).toBe(
+      'On · no bonus',
+    );
+  });
+
+  it('adds workshops once, ignoring case and spaces', () => {
+    expect(addWorkshop(['Budgeting'], '  Credit   basics ')).toEqual(['Budgeting', 'Credit basics']);
+    const same = ['Budgeting'];
+    expect(addWorkshop(same, 'budgeting')).toBe(same);
+  });
+});
+
+describe('SetupEditorComponent', () => {
+  const render = (value: ProgramSetup, months = 6) => {
+    const fixture = TestBed.createComponent(SetupEditorComponent);
+    const changes: ProgramSetup[] = [];
+    fixture.componentRef.setInput('value', value);
+    fixture.componentRef.setInput('months', months);
+    fixture.componentInstance.valueChange.subscribe((next) => changes.push(next));
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const button = (name: string) =>
+      Array.from(element.querySelectorAll('button')).find(
+        (item) => item.textContent?.trim().endsWith(name) || item.getAttribute('aria-label') === name,
+      ) as HTMLButtonElement;
+    return { fixture, element, changes, button };
+  };
+
+  it('turns the credit score off and on, with or without a bonus', () => {
+    const { changes, button, element } = render(setup());
+    expect(element.textContent).toContain('$600 over 6 months');
+    button('No bonus').click();
+    expect(changes.at(-1)?.creditBonus).toBeNull();
+    button('Credit score').click();
+    expect(changes.at(-1)).toEqual(expect.objectContaining({ creditScore: false, creditBonus: null }));
+  });
+
+  it('adds a payout before graduation and moves it between months', () => {
+    const { changes, button, fixture } = render(setup({ matchCap: 500 }));
+    button('Add a payout before graduation').click();
+    expect(changes.at(-1)?.midPayouts).toEqual([{ month: 2, amount: 200, proof: true }]);
+
+    fixture.componentRef.setInput('value', changes.at(-1));
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('The rest of the match, up to $300');
+    button('Pay payout 1 a month later').click();
+    expect(changes.at(-1)?.midPayouts[0].month).toBe(3);
+    button('Remove payout 1').click();
+    expect(changes.at(-1)?.midPayouts).toEqual([]);
+  });
+});

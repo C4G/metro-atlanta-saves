@@ -8,13 +8,21 @@ import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import type { CheckpointName, Enrollment, Program } from '@mas/prisma-client/browser';
+import { ProgramSetup } from '@mas/models';
 import { debounceTime, distinctUntilChanged, exhaustMap, pipe, switchMap } from 'rxjs';
 
-type AddProgram = Omit<
-  Program,
-  'id' | 'createdAt' | 'updatedAt' | 'savingsGoal' | 'setup' | 'workshops' | 'templateId'
-> &
-  Partial<Pick<Program, 'savingsGoal' | 'setup' | 'workshops' | 'templateId'>>;
+export type NewProgram = {
+  partnerId: string;
+  name: string;
+  description: string;
+  startDate: Date | null;
+  months: number;
+  workshops: string[];
+  setup: ProgramSetup;
+  templateId: string | null;
+};
+
+export type ProgramDetailsPatch = Partial<Program> & { months?: number };
 
 export type ProgramCardStatus = 'active' | 'archived' | 'open' | 'closed';
 
@@ -62,7 +70,6 @@ export const DIRECTORY_SECTIONS: { key: DirectorySection; title: string; label: 
   { key: 'active', title: 'Active programs', label: 'Active', emptyText: 'No active programs right now.' },
   { key: 'upcoming', title: 'Upcoming programs', label: 'Upcoming', emptyText: 'No upcoming programs.' },
   { key: 'inactive', title: 'Inactive programs', label: 'Archived', emptyText: 'No inactive programs.' },
-  { key: 'template', title: 'Templates', label: 'Template', emptyText: 'No templates yet.' },
 ];
 
 export const directorySectionFor = (
@@ -408,7 +415,7 @@ export const ProgramsStore = signalStore(
           ),
         ),
       ),
-      patchProgram: rxMethod<Partial<Program> & { keepOpen?: boolean; onSaved?: () => void }>(
+      patchProgram: rxMethod<ProgramDetailsPatch & { keepOpen?: boolean; onSaved?: () => void }>(
         pipe(
           exhaustMap(({ keepOpen, onSaved, ...program }) => {
             patchState(store, { programSaving: true });
@@ -438,30 +445,59 @@ export const ProgramsStore = signalStore(
           }),
         ),
       ),
-      addProgram: rxMethod<AddProgram>(
+      addProgram: rxMethod<NewProgram & { onCreated: (program: Program) => void }>(
         pipe(
-          switchMap((program) =>
-            http.post<Program>(`${BASE_URL}/partner/${program.partnerId}`, program).pipe(
+          exhaustMap(({ onCreated, partnerId, ...program }) => {
+            patchState(store, { programSaving: true });
+            return http.post<Program>(`${BASE_URL}/partner/${partnerId}`, program).pipe(
+              tapResponse({
+                next: (created) => {
+                  patchState(store, (state) => ({ programs: [...state.programs, created] }));
+                  snackBar.open('Program created', undefined, { panelClass: 'success' });
+                  onCreated(created);
+                },
+                error: (resp: HttpErrorResponse) => {
+                  snackBar.open(
+                    resp.error?.message?.[0] || 'We could not create the program. Please try again.',
+                    undefined,
+                    {
+                      panelClass: 'error',
+                    },
+                  );
+                },
+                finalize: () => patchState(store, { programSaving: false }),
+              }),
+            );
+          }),
+        ),
+      ),
+      saveSetup: rxMethod<{ id: string; setup: ProgramSetup; onSaved: () => void }>(
+        pipe(
+          exhaustMap(({ id, setup, onSaved }) => {
+            patchState(store, { programSaving: true });
+            return http.put<Program>(`${BASE_URL}/${id}/setup`, setup).pipe(
               tapResponse({
                 next: (program) => {
                   patchState(store, (state) => ({
-                    programs: [...state.programs, program],
+                    programs: state.programs.map((item) => (item.id === program.id ? { ...item, ...program } : item)),
+                    program: state.program?.id === program.id ? { ...state.program, ...program } : state.program,
                   }));
-                  dialogRef.closeAll();
-                  snackBar.open(`${program.name} has been created!`, undefined, {
-                    panelClass: 'success',
-                    duration: 5000,
-                  });
+                  snackBar.open('Setup saved', undefined, { panelClass: 'success' });
+                  onSaved();
                 },
                 error: (resp: HttpErrorResponse) => {
-                  snackBar.open(resp.error.message[0] || `There was an error creating the program`, undefined, {
-                    panelClass: 'error',
-                    duration: 5000,
-                  });
+                  snackBar.open(
+                    resp.error?.message?.[0] || 'We could not save the setup. Please try again.',
+                    undefined,
+                    {
+                      panelClass: 'error',
+                    },
+                  );
                 },
+                finalize: () => patchState(store, { programSaving: false }),
               }),
-            ),
-          ),
+            );
+          }),
         ),
       ),
       deleteEnrollment: rxMethod<{ programId: string; enrollmentId: string }>(
@@ -507,33 +543,6 @@ export const ProgramsStore = signalStore(
                 },
                 error: (resp: HttpErrorResponse) => {
                   snackBar.open(resp.error.message[0] || `There was an error deleting the program`, undefined, {
-                    panelClass: 'error',
-                    duration: 5000,
-                  });
-                },
-              }),
-            ),
-          ),
-        ),
-      ),
-      cloneProgram: rxMethod<[string, string]>(
-        pipe(
-          switchMap(([programId, programName]) =>
-            http.post<Program>(`${BASE_URL}/clone/${programId}`, { name: programName }).pipe(
-              tapResponse({
-                next: (program) => {
-                  patchState(store, (state) => ({
-                    ...state,
-                    programs: [...state.programs, program],
-                  }));
-                  dialogRef.closeAll();
-                  snackBar.open(`${program.name} has been cloned!`, undefined, {
-                    panelClass: 'success',
-                    duration: 5000,
-                  });
-                },
-                error: (resp: HttpErrorResponse) => {
-                  snackBar.open(resp.error.message[0] || `There was an error cloning the program`, undefined, {
                     panelClass: 'error',
                     duration: 5000,
                   });

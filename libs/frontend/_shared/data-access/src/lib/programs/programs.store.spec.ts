@@ -198,7 +198,6 @@ describe('ProgramsStore dashboard cards', () => {
       ['active', 2, ['coach', 'pilot']],
       ['upcoming', 1, ['spring']],
       ['inactive', 1, ['old']],
-      ['template', 1, ['default']],
     ]);
     expect(store.directoryGroups()[2].cards[0]).toEqual(
       expect.objectContaining({ label: 'Archived', isInactive: true, isTemplate: false }),

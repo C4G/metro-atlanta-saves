@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, LOCALE_ID } from '@angular/core';
-import { MyPayout } from '@mas/models';
+import { CREDIT_BONUS_STAGE, midStageKey, MyPayout } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
@@ -36,7 +36,28 @@ export const MyPayoutStore = signalStore(
         if (!status) return null;
         const goal = current.savingsGoal ?? 0;
         const payment = current.payment;
+        const paidByStage = new Map((current.payments ?? []).map((item) => [item.stage, item]));
+        const milestone = (key: string, label: string, amount: number | null) => {
+          const paid = paidByStage.get(key);
+          return {
+            key,
+            label,
+            amountLabel: money(paid?.amount ?? amount ?? 0),
+            paymentId: paid?.id ?? null,
+            paidOnLabel: paid ? formatDate(paid.paidAt, 'MMM d, y', locale) : '',
+          };
+        };
+        const setup = current.setup;
         return {
+          brokerage: setup?.savingsDestination === 'brokerage',
+          milestones: [
+            ...(setup?.midPayouts ?? []).map((item) =>
+              milestone(midStageKey(item.month), `After month ${item.month}`, item.amount),
+            ),
+            ...(setup?.creditScore && setup.creditBonus && setup.creditBonusPayment === 'separate'
+              ? [milestone(CREDIT_BONUS_STAGE, 'Credit bonus', setup.creditBonus.amount)]
+              : []),
+          ],
           status,
           savedLabel: money(saved),
           goalLabel: money(goal),
@@ -77,6 +98,19 @@ export const MyPayoutStore = signalStore(
           ),
         ),
       ),
+      openProof: (paymentId: string) =>
+        http
+          .get(`/api/users-on-programs/program/${store.programId()}/my-payout/proof`, {
+            params: { paymentId },
+            responseType: 'blob',
+          })
+          .subscribe({
+            next: (file) => {
+              const url = URL.createObjectURL(file);
+              window.open(url, '_blank', 'noopener');
+              setTimeout(() => URL.revokeObjectURL(url), 60_000);
+            },
+          }),
       loadProof: rxMethod<void>(
         pipe(
           tap(() => patchState(store, { proofLoading: true })),
