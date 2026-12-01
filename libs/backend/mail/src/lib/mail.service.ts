@@ -1,4 +1,4 @@
-import { UserFull } from '@mas/models';
+import { ProgramSessionView, sessionDateParts, sessionTimeLabel, UserFull } from '@mas/models';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Handlebars, { type TemplateDelegate } from 'handlebars';
@@ -105,6 +105,31 @@ export class MailService {
       url: `${this.getPublicAppUrl()}/program-profiles/${encodeURIComponent(programId)}/progress`,
     });
     await this.sendIndividual(email, `Your ${programName} payout has been sent`, html);
+  }
+
+  async sendSessionReminder({
+    email,
+    firstName,
+    programName,
+    session,
+  }: {
+    email: string;
+    firstName: string;
+    programName: string;
+    session: ProgramSessionView;
+  }) {
+    const { weekday, month, day } = sessionDateParts(session.startsAt, session.timeZone);
+    const when = `${weekday}, ${month} ${day} · ${sessionTimeLabel(session.startsAt, session.endsAt, session.timeZone)}`;
+    const html = await this.renderTemplate('session-reminder', {
+      firstName,
+      programName,
+      sessionName: session.name,
+      when,
+      place: session.place,
+      link: session.link,
+      url: `${this.getPublicAppUrl()}/program-profiles/${encodeURIComponent(session.programId)}/progress`,
+    });
+    await this.sendIndividual(email, `Reminder: ${session.name} is coming up`, html);
   }
 
   async sendBulkEmail(emails: string[], subject: string, body: string) {

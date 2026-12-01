@@ -18,6 +18,7 @@ model Program {
   Image            Image[]
   discussionBoards DiscussionBoard[]
   payments         ParticipantPayment[]
+  sessions         ProgramSession[]
 
   @@map("programs")
 }
