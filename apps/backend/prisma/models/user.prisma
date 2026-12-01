@@ -30,6 +30,10 @@ model User {
   completedRequirements   RequirementCompletion[] @relation("RequirementCompleter")
   payments                ParticipantPayment[]    @relation("PaymentRecipient")
   recordedPayments        ParticipantPayment[]    @relation("PaymentRecorder")
+  editedTemplates         ProgramTemplate[]       @relation("TemplateEditor")
+  workshopAttendance      WorkshopAttendance[]    @relation("WorkshopAttendee")
+  checkins                ParticipantCheckin[]    @relation("CheckinParticipant")
+  writtenCheckins         ParticipantCheckin[]    @relation("CheckinAuthor")
 
   @@map("users")
 }

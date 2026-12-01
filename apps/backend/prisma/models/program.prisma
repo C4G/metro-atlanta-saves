@@ -19,6 +19,12 @@ model Program {
   discussionBoards DiscussionBoard[]
   payments         ParticipantPayment[]
   sessions         ProgramSession[]
+  setup            Json?
+  workshops        String[]             @default([])
+  template         ProgramTemplate?     @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  templateId       String?
+  workshopAttendance WorkshopAttendance[]
+  checkins         ParticipantCheckin[]
 
   @@map("programs")
 }

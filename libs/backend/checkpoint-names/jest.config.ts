@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'checkpoint-names',
   preset: '../../../jest.preset.js',

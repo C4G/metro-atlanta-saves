@@ -1,15 +1,22 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CheckpointName } from '@mas/prisma-client';
+import { Type } from 'class-transformer';
+import { ProgramSetupDto } from './program-setup.dto';
+import { MAX_PROGRAM_MONTHS } from './save-monthly-plan.dto';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   Max,
+  MaxLength,
   Min,
   registerDecorator,
+  ValidateNested,
   ValidationArguments,
   ValidationOptions,
 } from 'class-validator';
@@ -46,13 +53,14 @@ export class CreateProgramDto {
   name!: string;
 
   @IsString()
-  @IsNotEmpty()
-  @ApiProperty({
+  @IsOptional()
+  @ApiPropertyOptional({
     type: String,
+    nullable: true,
     example: 'Program description',
     description: 'The description of the program',
   })
-  description!: string;
+  description?: string | null;
 
   @IsString()
   @IsNotEmpty()
@@ -111,4 +119,30 @@ export class CreateProgramDto {
     description: 'Whether this program is a template that can be cloned',
   })
   isTemplate?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProgramSetupDto)
+  @ApiPropertyOptional({ type: ProgramSetupDto, description: 'What the program tracks; admins only' })
+  setup?: ProgramSetupDto;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(24)
+  @IsString({ each: true })
+  @MaxLength(80, { each: true })
+  @ApiPropertyOptional({ type: [String], example: ['Orientation', 'Budgeting'] })
+  workshops?: string[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PROGRAM_MONTHS)
+  @ApiPropertyOptional({ type: Number, example: 6, description: 'How many months the program runs' })
+  months?: number;
+
+  @IsOptional()
+  @IsString()
+  @ApiPropertyOptional({ type: String, description: 'Start from this template' })
+  templateId?: string;
 }

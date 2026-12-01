@@ -1,6 +1,19 @@
 import { PrismaService } from '@mas/backend-prisma';
+import {
+  DEFAULT_PROGRAM_MONTHS,
+  DEFAULT_SESSION_TIME_ZONE,
+  resolveSetup,
+  savingsGoalFor,
+  templateSessionsFrom,
+  templateTasksFrom,
+  zonedDateInput,
+  zonedTimeToUtc,
+} from '@mas/models';
+import { Prisma } from '@mas/prisma-client';
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { CreateProgramDto } from './dto/create-program.dto';
+import { ProgramSetupDto } from './dto/program-setup.dto';
+import { dayInMonth, dueDateFor, programEndDate, programMonths } from './program-dates';
 import { EnrollDto } from './dto/enroll.dto';
 import { UpdateProgramDto } from './dto/update-program.dto';
 import { SaveMonthlyPlanDto } from './dto/save-monthly-plan.dto';
@@ -87,52 +100,94 @@ export class ProgramsService {
     };
   }
 
-  async create(id: string, program: CreateProgramDto) {
-    try {
-      const createdProgram = await this.prismaService.program.create({
-        data: {
-          ...program,
-          partnerId: id,
-          checkpointNames: {
-            connect: program.checkpointNames,
-          },
-        },
-        include: {
-          checkpointNames: {
-            select: {
-              name: true,
-            },
-          },
-        },
-      });
+  async create(partnerId: string, { setup, templateId, months, workshops, ...program }: CreateProgramDto) {
+    const template = templateId
+      ? await this.prismaService.programTemplate.findUnique({ where: { id: templateId } })
+      : null;
+    if (templateId && !template) throw new BadRequestException(['This template no longer exists.']);
+    const length = months ?? template?.months ?? DEFAULT_PROGRAM_MONTHS;
+    const chosen = resolveSetup(setup ?? template?.setup);
+    const startDate = program.startDate ? new Date(program.startDate) : null;
+    const created = await this.prismaService.program.create({
+      data: {
+        name: program.name,
+        description: program.description,
+        partnerId,
+        startDate,
+        endDate: program.endDate ? new Date(program.endDate) : startDate ? programEndDate(startDate, length) : null,
+        setup: chosen,
+        workshops: workshops ?? template?.workshops ?? [],
+        savingsGoal: savingsGoalFor(chosen, length),
+        templateId: template?.id ?? null,
+      },
+    });
+    await this.saveMonthlyPlan(created.id, { months: length, assignments: [] });
+    if (template) await this.applyTemplatePlan(created.id, startDate, template);
+    return this.findOne(created.id);
+  }
 
-      await this.prismaService.program.update({
-        where: {
-          id: createdProgram.id,
-        },
-        data: {
-          checkpointNames: {
-            connect: program.checkpointNames,
-          },
-        },
-        include: {
-          checkpointNames: {
-            select: {
-              name: true,
-            },
-          },
-        },
-      });
+  async updateSetup(id: string, setup: ProgramSetupDto) {
+    const program = await this.findOne(id);
+    const chosen = resolveSetup(setup);
+    return this.prismaService.program.update({
+      where: { id },
+      data: {
+        setup: chosen,
+        savingsGoal: savingsGoalFor(chosen, programMonths(program.checkpointNames)),
+        updatedAt: new Date(),
+      },
+      include: { checkpointNames: { select: { name: true } }, partner: { select: { name: true } } },
+    });
+  }
 
-      return createdProgram;
-    } catch (error: any) {
-      throw new BadRequestException([error?.message || 'Failed to create program']);
+  async programLength(id: string) {
+    return programMonths((await this.findOne(id)).checkpointNames);
+  }
+
+  private async applyTemplatePlan(
+    programId: string,
+    startDate: Date | null,
+    template: { tasks: Prisma.JsonValue; sessions: Prisma.JsonValue },
+  ) {
+    const tasks = templateTasksFrom(template.tasks);
+    const sessions = templateSessionsFrom(template.sessions);
+    const start = startDate ? zonedDateInput(startDate, DEFAULT_SESSION_TIME_ZONE) : null;
+    if (tasks.length) {
+      await this.prismaService.requirement.createMany({
+        data: tasks.map((task) => ({
+          programId,
+          name: task.name,
+          month: task.month,
+          dueAt: start && task.dueDay ? dueDateFor(start, task.month, task.dueDay) : null,
+          reminderDaysBefore: start && task.dueDay ? task.reminderDaysBefore : null,
+          requiresReview: task.requiresReview,
+          educationalContentId: task.educationalContentId,
+        })),
+      });
+    }
+    if (start && sessions.length) {
+      await this.prismaService.programSession.createMany({
+        data: sessions.map((session) => {
+          const date = dayInMonth(start, session.month, session.day);
+          return {
+            programId,
+            month: session.month,
+            name: session.name,
+            startsAt: zonedTimeToUtc(date, session.startTime, session.timeZone),
+            endsAt: zonedTimeToUtc(date, session.endTime, session.timeZone),
+            timeZone: session.timeZone,
+            place: session.place,
+            link: session.link,
+            reminderDaysBefore: session.reminderDaysBefore,
+          };
+        }),
+      });
     }
   }
 
   async findAll(search?: string) {
     return await this.prismaService.program.findMany({
-      where: this.programSearchWhere(search),
+      where: { isTemplate: false, ...this.programSearchWhere(search) },
       include: {
         checkpointNames: {
           select: {
@@ -157,6 +212,7 @@ export class ProgramsService {
     return await this.prismaService.program.findMany({
       where: {
         partnerId,
+        isTemplate: false,
         ...this.programSearchWhere(search),
       },
       include: {
@@ -188,6 +244,7 @@ export class ProgramsService {
         startDate: {
           gte: new Date(),
         },
+        isTemplate: false,
         id,
       },
     });
@@ -246,15 +303,22 @@ export class ProgramsService {
     return program;
   }
 
-  async update(id: string, body: UpdateProgramDto) {
+  async update(id: string, { months, checkpointNames, ...body }: UpdateProgramDto) {
+    if (months !== undefined) await this.saveMonthlyPlan(id, { months, assignments: [] });
+    const current = await this.findOne(id);
+    const length = programMonths(current.checkpointNames);
+    const startDate =
+      body.startDate === undefined ? current.startDate : body.startDate ? new Date(body.startDate) : null;
     return await this.prismaService.program.update({
       where: { id },
       data: {
         ...body,
+        ...(months !== undefined && {
+          endDate: startDate ? programEndDate(startDate, length) : current.endDate,
+          savingsGoal: savingsGoalFor(resolveSetup(current.setup), length),
+        }),
         updatedAt: new Date(),
-        checkpointNames: {
-          set: body.checkpointNames,
-        },
+        ...(checkpointNames && { checkpointNames: { set: checkpointNames } }),
       },
       include: {
         checkpointNames: true,

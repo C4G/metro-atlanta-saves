@@ -3,7 +3,7 @@ import { MailService } from '@mas/backend-mail';
 import { RequirementRemindersService } from '@mas/backend-requirements';
 import { PrismaService } from '@mas/backend-prisma';
 import { formatCurrency, imageAbsPath, imageRelPath } from '@mas/backend-shared';
-import { UserFull, UsersOnProgramsWithName } from '@mas/models';
+import { FINAL_STAGE, payoutStages, resolveSetup, UserFull, UsersOnProgramsWithName } from '@mas/models';
 import {
   BadRequestException,
   ConflictException,
@@ -42,6 +42,7 @@ const PAYMENT_SELECT = {
   proofType: true,
   notifiedAt: true,
   proofViewedAt: true,
+  stage: true,
   recordedBy: { select: { id: true, firstName: true, lastName: true } },
 } as const;
 
@@ -53,9 +54,10 @@ const MY_PAYMENT_SELECT = {
   paidBy: true,
   proofName: true,
   proofType: true,
+  stage: true,
 } as const;
 
-const ONE_PAYMENT = 'This participant has already been paid. Open their payment to edit it or replace the proof.';
+const ONE_PAYMENT = 'This payout has already been recorded. Open the payment to edit it or replace the proof.';
 
 const isUniqueViolation = (error: unknown) =>
   error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
@@ -236,8 +238,13 @@ export class UsersOnProgramsService {
       select: { totalAmountPaidOut: true, paidDate: true },
     });
     if (!enrollment) throw new BadRequestException(['This participant is not in the program.']);
+    const stage = body.stage ?? FINAL_STAGE;
+    const program = await this.prisma.program.findUnique({ where: { id: programId }, select: { setup: true } });
+    if (!payoutStages(resolveSetup(program?.setup)).some(({ key }) => key === stage)) {
+      throw new BadRequestException(['This program does not have that payout.']);
+    }
     const existing = await this.prisma.participantPayment.findUnique({
-      where: { programId_userId: { programId, userId } },
+      where: { programId_userId_stage: { programId, userId, stage } },
       select: { id: true },
     });
     if (existing) throw new ConflictException([ONE_PAYMENT]);
@@ -258,6 +265,7 @@ export class UsersOnProgramsService {
             proofType: proof.mimetype,
             proofPath: imageRelPath(proof.path),
             recordedById: staffId,
+            stage,
           },
           select: PAYMENT_SELECT,
         }),
@@ -324,19 +332,25 @@ export class UsersOnProgramsService {
   async getMyPayout(programId: string, userId: string) {
     const enrollment = await this.prisma.usersOnPrograms.findUnique({
       where: { userId_programId: { userId, programId } },
-      select: { program: { select: { savingsGoal: true } } },
+      select: { program: { select: { savingsGoal: true, setup: true } } },
     });
     if (!enrollment) throw new UnauthorizedException(['You are not in this program.']);
-    const payment = await this.prisma.participantPayment.findUnique({
-      where: { programId_userId: { programId, userId } },
+    const payments = await this.prisma.participantPayment.findMany({
+      where: { programId, userId },
       select: MY_PAYMENT_SELECT,
+      orderBy: { paidAt: 'asc' },
     });
-    return { savingsGoal: enrollment.program.savingsGoal, payment };
+    return {
+      savingsGoal: enrollment.program.savingsGoal,
+      setup: resolveSetup(enrollment.program.setup),
+      payment: payments.find(({ stage }) => stage === FINAL_STAGE) ?? null,
+      payments,
+    };
   }
 
-  async getMyPayoutProof(programId: string, userId: string) {
-    const payment = await this.prisma.participantPayment.findUnique({
-      where: { programId_userId: { programId, userId } },
+  async getMyPayoutProof(programId: string, userId: string, paymentId?: string) {
+    const payment = await this.prisma.participantPayment.findFirst({
+      where: { programId, userId, ...(paymentId ? { id: paymentId } : { stage: FINAL_STAGE }) },
       select: { id: true, proofName: true, proofType: true, proofPath: true, proofViewedAt: true },
     });
     if (!payment) throw new BadRequestException(['You have not been paid yet.']);

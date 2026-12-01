@@ -4,10 +4,12 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
   Put,
+  Query,
   Req,
   Res,
   UnauthorizedException,
@@ -24,6 +26,8 @@ import { CreateUsersOnProgramsDto } from './dto/create-users-on-programs.dto';
 import { UpdateUsersOnProgramsDto } from './dto/update-users-on-programs.dto';
 import { VerifyRequirementDto } from './dto/verify-requirement.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
+import { SaveCheckinDto, WorkshopAttendanceDto } from './dto/tracker.dto';
+import { ParticipantTrackerService } from './participant-tracker.service';
 import { UpdatePaymentDto } from './dto/update-payment.dto';
 import {
   guidFileName,
@@ -67,7 +71,74 @@ export class UsersOnProgramsController {
   constructor(
     private usersOnProgramsService: UsersOnProgramsService,
     private programsService: ProgramsService,
+    private tracker: ParticipantTrackerService,
   ) {}
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Get('program/:programId/participants/:userId/tracker')
+  async getTracker(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.get(programId, userId);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Put('program/:programId/participants/:userId/workshops')
+  async setWorkshopAttendance(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Body() body: WorkshopAttendanceDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.setAttendance(programId, userId, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Post('program/:programId/participants/:userId/checkins')
+  async addCheckin(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Body() body: SaveCheckinDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.addCheckin(programId, userId, request.user.id, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Patch('program/:programId/participants/:userId/checkins/:checkinId')
+  async updateCheckin(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Param('checkinId') checkinId: string,
+    @Body() body: SaveCheckinDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.updateCheckin(programId, userId, checkinId, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Delete('program/:programId/participants/:userId/checkins/:checkinId')
+  @HttpCode(204)
+  async removeCheckin(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Param('checkinId') checkinId: string,
+  ) {
+    await this.assertManages(request, programId);
+    await this.tracker.removeCheckin(programId, userId, checkinId);
+  }
 
   @UseGuards(ManagedSessionGuard, RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
@@ -193,8 +264,12 @@ export class UsersOnProgramsController {
 
   @UseGuards(ManagedSessionGuard)
   @Get('program/:programId/my-payout/proof')
-  getMyPayoutProof(@Req() request: Request & { user: UserFull }, @Param('programId') programId: string) {
-    return this.usersOnProgramsService.getMyPayoutProof(programId, request.user.id);
+  getMyPayoutProof(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Query('paymentId') paymentId?: string,
+  ) {
+    return this.usersOnProgramsService.getMyPayoutProof(programId, request.user.id, paymentId);
   }
 
   @UseGuards(ManagedSessionGuard, RoleGuard)

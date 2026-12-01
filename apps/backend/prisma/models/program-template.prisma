@@ -1,0 +1,17 @@
+model ProgramTemplate {
+  id          String    @id @default(uuid())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+  name        String
+  description String?
+  months      Int       @default(6)
+  setup       Json
+  workshops   String[]  @default([])
+  tasks       Json      @default("[]")
+  sessions    Json      @default("[]")
+  updatedById String?
+  updatedBy   User?     @relation("TemplateEditor", fields: [updatedById], references: [id], onDelete: SetNull)
+  programs    Program[]
+
+  @@map("program_templates")
+}

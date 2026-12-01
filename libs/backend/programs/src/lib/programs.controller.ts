@@ -29,6 +29,7 @@ import { UserFull } from '@mas/models';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { EnrollDto } from './dto/enroll.dto';
 import { CloneProgramDto } from './dto/clone-progrmam.dto';
+import { ProgramSetupDto } from './dto/program-setup.dto';
 import { SaveMonthlyPlanDto } from './dto/save-monthly-plan.dto';
 import { SaveFrequentTaskDto } from './dto/save-frequent-task.dto';
 
@@ -40,17 +41,17 @@ export class ProgramsController {
   constructor(private readonly programsService: ProgramsService) {}
 
   @UseGuards(RoleGuard)
-  @Roles('Administrator', 'Partner_Staff')
+  @Roles('Administrator')
   @Post('partner/:id')
-  create(
-    @Req() request: Request & { user: UserFull },
-    @Param('id') id: string,
-    @Body() createProgramDto: CreateProgramDto,
-  ) {
-    if (validateUserAnyRole(request, id)) {
-      throw new UnauthorizedException(['You can only add programs for your associated partner']);
-    }
+  create(@Param('id') id: string, @Body() createProgramDto: CreateProgramDto) {
     return this.programsService.create(id, createProgramDto);
+  }
+
+  @UseGuards(RoleGuard)
+  @Roles('Administrator')
+  @Put(':id/setup')
+  updateSetup(@Param('id') id: string, @Body() setup: ProgramSetupDto) {
+    return this.programsService.updateSetup(id, setup);
   }
 
   @UseGuards(RoleGuard)

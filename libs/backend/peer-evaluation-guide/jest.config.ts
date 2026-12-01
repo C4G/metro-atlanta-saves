@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-peer-evaluation-guide',
   preset: '../../../jest.preset.js',
