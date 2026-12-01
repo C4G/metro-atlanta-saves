@@ -44,5 +44,24 @@ export type SavedMonthlyPlan = {
 
 export type ParticipantPayment = Pick<
   PaymentRecord,
-  'id' | 'createdAt' | 'userId' | 'amount' | 'paidAt' | 'checkNumber' | 'paidBy' | 'note' | 'proofName' | 'proofType'
->;
+  | 'id'
+  | 'createdAt'
+  | 'userId'
+  | 'amount'
+  | 'paidAt'
+  | 'checkNumber'
+  | 'paidBy'
+  | 'note'
+  | 'proofName'
+  | 'proofType'
+  | 'notifiedAt'
+  | 'proofViewedAt'
+> & { recordedBy: Pick<User, 'id' | 'firstName' | 'lastName'> | null };
+
+export type MyPayout = {
+  savingsGoal: number | null;
+  payment: Pick<
+    PaymentRecord,
+    'id' | 'amount' | 'paidAt' | 'checkNumber' | 'paidBy' | 'proofName' | 'proofType'
+  > | null;
+};

@@ -56,6 +56,28 @@ describe('MailService', () => {
     expect(send.mock.calls[0][0].html).toContain('Hi Sam');
   });
 
+  it('tells a participant their payout was sent', async () => {
+    const { send, factory } = createResendFactory();
+    const service = new MailService(createConfigService('https://app.example.com/'), factory);
+
+    await service.sendPaymentRecorded({
+      email: 'learner@example.com',
+      firstName: 'Sam',
+      programName: 'Pilot',
+      amount: 1000,
+      paidAt: new Date('2026-11-12T17:00:00.000Z'),
+      programId: 'program-1',
+    });
+
+    expect(send).toHaveBeenCalledWith({
+      to: 'learner@example.com',
+      from: 'Metro Atlanta Saves <no-reply@metroatlantasaves.com>',
+      subject: 'Your Pilot payout has been sent',
+      html: expect.stringContaining('https://app.example.com/program-profiles/program-1/progress'),
+    });
+    expect(send.mock.calls[0][0].html).toContain('<strong>$1,000.00</strong> payout for Pilot was sent on November 12, 2026');
+  });
+
   it('converts public rich-text image paths to absolute URLs', async () => {
     const { sendBatch, factory } = createResendFactory();
     const service = new MailService(createConfigService('https://metroatlantasaves.com/'), factory);

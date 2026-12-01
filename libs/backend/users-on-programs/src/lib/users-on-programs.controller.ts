@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Req,
   Res,
   UnauthorizedException,
@@ -23,6 +24,7 @@ import { CreateUsersOnProgramsDto } from './dto/create-users-on-programs.dto';
 import { UpdateUsersOnProgramsDto } from './dto/update-users-on-programs.dto';
 import { VerifyRequirementDto } from './dto/verify-requirement.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
+import { UpdatePaymentDto } from './dto/update-payment.dto';
 import {
   guidFileName,
   IMAGES_DIR,
@@ -36,6 +38,23 @@ import {
 } from '@mas/backend-shared';
 
 const PROOF_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
+
+const PROOF_UPLOAD = FileInterceptor('proof', {
+  storage: diskStorage({
+    destination: (_, __, callback) => callback(null, privateDir(IMAGES_DIR)),
+    filename: guidFileName,
+  }),
+  limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
+});
+
+const checkProof = (proof?: Express.Multer.File) => {
+  if (!proof) throw new BadRequestException(['Add a photo of the check as proof of payment.']);
+  if (!PROOF_TYPES.includes(proof.mimetype)) {
+    unlink(proof.path, () => undefined);
+    throw new UnprocessableEntityException(['The proof must be a JPG, PNG, WebP, HEIC or PDF file.']);
+  }
+  return proof;
+};
 
 import { ProgramsService } from '@mas/backend-programs';
 import { UserFull } from '@mas/models';
@@ -115,35 +134,67 @@ export class UsersOnProgramsController {
   @UseGuards(ManagedSessionGuard, RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   @Post('program/:programId/participants/:userId/payments')
-  @UseInterceptors(
-    FileInterceptor('proof', {
-      storage: diskStorage({
-        destination: (_, __, callback) => callback(null, privateDir(IMAGES_DIR)),
-        filename: guidFileName,
-      }),
-      limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
-    }),
-  )
+  @UseInterceptors(PROOF_UPLOAD)
   async recordPayment(
     @Req() request: Request & { user: UserFull },
     @Param('programId') programId: string,
     @Param('userId') userId: string,
     @Body() body: RecordPaymentDto,
-    @UploadedFile() proof?: Express.Multer.File,
+    @UploadedFile() upload?: Express.Multer.File,
   ) {
-    const discard = () => proof && unlink(proof.path, () => undefined);
-    if (!proof) throw new BadRequestException(['Add a photo of the check as proof of payment.']);
-    if (!PROOF_TYPES.includes(proof.mimetype)) {
-      discard();
-      throw new UnprocessableEntityException(['The proof must be a JPG, PNG, WebP, HEIC or PDF file.']);
-    }
+    const proof = checkProof(upload);
     try {
       await this.assertManages(request, programId);
       return await this.usersOnProgramsService.recordPayment(programId, userId, request.user.id, body, proof);
     } catch (error) {
-      discard();
+      unlink(proof.path, () => undefined);
       throw error;
     }
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Patch('program/:programId/payments/:paymentId')
+  async updatePayment(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Param('paymentId') paymentId: string,
+    @Body() body: UpdatePaymentDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.usersOnProgramsService.updatePayment(programId, paymentId, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Put('program/:programId/payments/:paymentId/proof')
+  @UseInterceptors(PROOF_UPLOAD)
+  async replacePaymentProof(
+    @Req() request: Request & { user: UserFull },
+    @Param('programId') programId: string,
+    @Param('paymentId') paymentId: string,
+    @UploadedFile() upload?: Express.Multer.File,
+  ) {
+    const proof = checkProof(upload);
+    try {
+      await this.assertManages(request, programId);
+      return await this.usersOnProgramsService.replacePaymentProof(programId, paymentId, proof);
+    } catch (error) {
+      unlink(proof.path, () => undefined);
+      throw error;
+    }
+  }
+
+  @UseGuards(ManagedSessionGuard)
+  @Get('program/:programId/my-payout')
+  getMyPayout(@Req() request: Request & { user: UserFull }, @Param('programId') programId: string) {
+    return this.usersOnProgramsService.getMyPayout(programId, request.user.id);
+  }
+
+  @UseGuards(ManagedSessionGuard)
+  @Get('program/:programId/my-payout/proof')
+  getMyPayoutProof(@Req() request: Request & { user: UserFull }, @Param('programId') programId: string) {
+    return this.usersOnProgramsService.getMyPayoutProof(programId, request.user.id);
   }
 
   @UseGuards(ManagedSessionGuard, RoleGuard)

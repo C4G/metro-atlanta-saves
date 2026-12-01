@@ -80,6 +80,33 @@ export class MailService {
     await this.sendIndividual(email, `Reminder: ${requirementName} is due soon`, html);
   }
 
+  async sendPaymentRecorded({
+    email,
+    firstName,
+    programName,
+    amount,
+    paidAt,
+    programId,
+  }: {
+    email: string;
+    firstName: string;
+    programName: string;
+    amount: number;
+    paidAt: Date;
+    programId: string;
+  }) {
+    const paidOn = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', dateStyle: 'long' }).format(paidAt);
+    const paidAmount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    const html = await this.renderTemplate('payment-recorded', {
+      firstName,
+      programName,
+      amount: paidAmount,
+      paidOn,
+      url: `${this.getPublicAppUrl()}/program-profiles/${encodeURIComponent(programId)}/progress`,
+    });
+    await this.sendIndividual(email, `Your ${programName} payout has been sent`, html);
+  }
+
   async sendBulkEmail(emails: string[], subject: string, body: string) {
     await this.sendToRecipients(emails, subject, this.toEmailHtml(body));
   }
