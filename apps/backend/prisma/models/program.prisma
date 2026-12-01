@@ -12,6 +12,7 @@ model Program {
   description      String?
   startDate        DateTime?
   endDate          DateTime?
+  savingsGoal      Float?
   checkpointNames  CheckpointName[]
   enrollment       Enrollment[]
   Image            Image[]

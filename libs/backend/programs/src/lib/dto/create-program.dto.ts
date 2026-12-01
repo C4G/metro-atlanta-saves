@@ -4,8 +4,11 @@ import {
   IsArray,
   IsBoolean,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
+  Min,
   registerDecorator,
   ValidationArguments,
   ValidationOptions,
@@ -87,6 +90,18 @@ export class CreateProgramDto {
     description: 'list of checkpoint names',
   })
   checkpointNames?: CheckpointName[];
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1)
+  @Max(9999999)
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    example: 1000,
+    description: 'How much a participant must save to receive the end-of-program payout',
+  })
+  savingsGoal?: number | null;
 
   @IsBoolean()
   @IsOptional()

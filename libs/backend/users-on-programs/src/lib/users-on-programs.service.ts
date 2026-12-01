@@ -1,4 +1,5 @@
 import { CheckpointsService } from '@mas/backend-checkpoints';
+import { MailService } from '@mas/backend-mail';
 import { RequirementRemindersService } from '@mas/backend-requirements';
 import { PrismaService } from '@mas/backend-prisma';
 import { formatCurrency, imageAbsPath, imageRelPath } from '@mas/backend-shared';
@@ -7,16 +8,18 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   StreamableFile,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createReadStream } from 'node:fs';
+import { createReadStream, unlink } from 'node:fs';
 import { Prisma } from '@mas/prisma-client';
 import * as ExcelJS from 'exceljs';
 import { CreateUsersOnProgramsDto } from './dto/create-users-on-programs.dto';
 import { UpdateUsersOnProgramsDto } from './dto/update-users-on-programs.dto';
 import { VerifyRequirementDto } from './dto/verify-requirement.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
+import { UpdatePaymentDto } from './dto/update-payment.dto';
 
 const COMPLETION_SELECT = {
   requirementId: true,
@@ -37,7 +40,25 @@ const PAYMENT_SELECT = {
   note: true,
   proofName: true,
   proofType: true,
+  notifiedAt: true,
+  proofViewedAt: true,
+  recordedBy: { select: { id: true, firstName: true, lastName: true } },
 } as const;
+
+const MY_PAYMENT_SELECT = {
+  id: true,
+  amount: true,
+  paidAt: true,
+  checkNumber: true,
+  paidBy: true,
+  proofName: true,
+  proofType: true,
+} as const;
+
+const ONE_PAYMENT = 'This participant has already been paid. Open their payment to edit it or replace the proof.';
+
+const isUniqueViolation = (error: unknown) =>
+  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
 
 const monthNumber = (name: string) => Number(/^month\s+(\d+)$/i.exec(name.trim())?.[1] ?? 0);
 
@@ -214,35 +235,114 @@ export class UsersOnProgramsService {
       select: { totalAmountPaidOut: true, paidDate: true },
     });
     if (!enrollment) throw new BadRequestException(['This participant is not in the program.']);
+    const existing = await this.prisma.participantPayment.findUnique({
+      where: { programId_userId: { programId, userId } },
+      select: { id: true },
+    });
+    if (existing) throw new ConflictException([ONE_PAYMENT]);
     const paidAt = new Date(body.paidAt);
     const amount = Number(body.amount);
+    const [payment] = await this.prisma
+      .$transaction([
+        this.prisma.participantPayment.create({
+          data: {
+            userId,
+            programId,
+            amount,
+            paidAt,
+            checkNumber: body.checkNumber?.trim() || null,
+            paidBy: body.paidBy?.trim() || null,
+            note: body.note?.trim() || null,
+            proofName: proof.originalname,
+            proofType: proof.mimetype,
+            proofPath: imageRelPath(proof.path),
+            recordedById: staffId,
+          },
+          select: PAYMENT_SELECT,
+        }),
+        this.prisma.usersOnPrograms.update({
+          where: { userId_programId: { userId, programId } },
+          data: {
+            totalAmountPaidOut: { increment: amount },
+            paidDate: enrollment.paidDate && enrollment.paidDate > paidAt ? enrollment.paidDate : paidAt,
+            updatedAt: new Date(),
+          },
+        }),
+      ])
+      .catch((error: unknown) => {
+        throw isUniqueViolation(error) ? new ConflictException([ONE_PAYMENT]) : error;
+      });
+    return this.notifyParticipant(payment);
+  }
+
+  async updatePayment(programId: string, paymentId: string, body: UpdatePaymentDto) {
+    const current = await this.findPayment(programId, paymentId);
+    const amount = body.amount === undefined ? current.amount : Number(body.amount);
+    const paidAt = body.paidAt === undefined ? current.paidAt : new Date(body.paidAt);
+    const text = (value: string | undefined) => (value === undefined ? undefined : value.trim() || null);
     const [payment] = await this.prisma.$transaction([
-      this.prisma.participantPayment.create({
+      this.prisma.participantPayment.update({
+        where: { id: paymentId },
         data: {
-          userId,
-          programId,
           amount,
           paidAt,
-          checkNumber: body.checkNumber?.trim() || null,
-          paidBy: body.paidBy?.trim() || null,
-          note: body.note?.trim() || null,
-          proofName: proof.originalname,
-          proofType: proof.mimetype,
-          proofPath: imageRelPath(proof.path),
-          recordedById: staffId,
+          checkNumber: text(body.checkNumber),
+          paidBy: text(body.paidBy),
+          note: text(body.note),
         },
         select: PAYMENT_SELECT,
       }),
       this.prisma.usersOnPrograms.update({
-        where: { userId_programId: { userId, programId } },
+        where: { userId_programId: { userId: current.userId, programId } },
         data: {
-          totalAmountPaidOut: { increment: amount },
-          paidDate: enrollment.paidDate && enrollment.paidDate > paidAt ? enrollment.paidDate : paidAt,
+          totalAmountPaidOut: { increment: amount - current.amount },
+          paidDate: paidAt,
           updatedAt: new Date(),
         },
       }),
     ]);
     return payment;
+  }
+
+  async replacePaymentProof(programId: string, paymentId: string, proof: Express.Multer.File) {
+    const current = await this.findPayment(programId, paymentId);
+    const payment = await this.prisma.participantPayment.update({
+      where: { id: paymentId },
+      data: {
+        proofName: proof.originalname,
+        proofType: proof.mimetype,
+        proofPath: imageRelPath(proof.path),
+        proofViewedAt: null,
+      },
+      select: PAYMENT_SELECT,
+    });
+    unlink(imageAbsPath(current.proofPath), () => undefined);
+    return payment;
+  }
+
+  async getMyPayout(programId: string, userId: string) {
+    const enrollment = await this.prisma.usersOnPrograms.findUnique({
+      where: { userId_programId: { userId, programId } },
+      select: { program: { select: { savingsGoal: true } } },
+    });
+    if (!enrollment) throw new UnauthorizedException(['You are not in this program.']);
+    const payment = await this.prisma.participantPayment.findUnique({
+      where: { programId_userId: { programId, userId } },
+      select: MY_PAYMENT_SELECT,
+    });
+    return { savingsGoal: enrollment.program.savingsGoal, payment };
+  }
+
+  async getMyPayoutProof(programId: string, userId: string) {
+    const payment = await this.prisma.participantPayment.findUnique({
+      where: { programId_userId: { programId, userId } },
+      select: { id: true, proofName: true, proofType: true, proofPath: true, proofViewedAt: true },
+    });
+    if (!payment) throw new BadRequestException(['You have not been paid yet.']);
+    if (!payment.proofViewedAt) {
+      await this.prisma.participantPayment.update({ where: { id: payment.id }, data: { proofViewedAt: new Date() } });
+    }
+    return this.proofFile(payment);
   }
 
   async getPaymentProof(programId: string, paymentId: string) {
@@ -251,10 +351,55 @@ export class UsersOnProgramsService {
       select: { proofName: true, proofType: true, proofPath: true },
     });
     if (!payment) throw new BadRequestException(['This payment does not exist.']);
-    return new StreamableFile(createReadStream(imageAbsPath(payment.proofPath)), {
-      type: payment.proofType,
-      disposition: `inline; filename="${payment.proofName}"`,
+    return this.proofFile(payment);
+  }
+
+  private proofFile({ proofName, proofType, proofPath }: { proofName: string; proofType: string; proofPath: string }) {
+    return new StreamableFile(createReadStream(imageAbsPath(proofPath)), {
+      type: proofType,
+      disposition: `inline; filename="${proofName}"`,
     });
+  }
+
+  private async findPayment(programId: string, paymentId: string) {
+    const payment = await this.prisma.participantPayment.findFirst({
+      where: { id: paymentId, programId },
+      select: { userId: true, amount: true, paidAt: true, proofPath: true },
+    });
+    if (!payment) throw new BadRequestException(['This payment does not exist.']);
+    return payment;
+  }
+
+  private async notifyParticipant<T extends { id: string }>(payment: T) {
+    const details = await this.prisma.participantPayment.findUnique({
+      where: { id: payment.id },
+      select: {
+        amount: true,
+        paidAt: true,
+        programId: true,
+        user: { select: { email: true, firstName: true } },
+        program: { select: { name: true } },
+      },
+    });
+    if (!details) return payment;
+    try {
+      await this.mailService.sendPaymentRecorded({
+        email: details.user.email,
+        firstName: details.user.firstName,
+        programName: details.program.name,
+        amount: details.amount,
+        paidAt: details.paidAt,
+        programId: details.programId,
+      });
+      return await this.prisma.participantPayment.update({
+        where: { id: payment.id },
+        data: { notifiedAt: new Date() },
+        select: PAYMENT_SELECT,
+      });
+    } catch (error) {
+      this.logger.warn(`Payment ${payment.id} was saved, but the participant email could not be sent.`, error);
+      return payment;
+    }
   }
 
   private async assertParticipantTask(programId: string, userId: string, requirementId: string) {
@@ -274,10 +419,13 @@ export class UsersOnProgramsService {
     await this.prisma.requirementCompletion.deleteMany({ where: { userId, programId, requirementId } });
   }
 
+  private readonly logger = new Logger(UsersOnProgramsService.name);
+
   constructor(
     private prisma: PrismaService,
     private checkpointsService: CheckpointsService,
     private requirementRemindersService: RequirementRemindersService,
+    private mailService: MailService,
   ) {}
 
   private async validateRequirements(programId: string, requirementIds: string[]) {

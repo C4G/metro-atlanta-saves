@@ -1,4 +1,4 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { validate } from 'class-validator';
 
@@ -7,6 +7,12 @@ jest.mock('@mas/backend-prisma', () => ({ PrismaService: class {} }));
 jest.mock('@mas/backend-programs', () => ({ ProgramsService: class {} }));
 jest.mock('@mas/backend-users', () => ({ UsersService: class {} }));
 jest.mock('@mas/backend-requirements', () => ({ RequirementRemindersService: class {} }));
+jest.mock('@mas/backend-mail', () => ({ MailService: class {} }));
+jest.mock('node:fs', () => ({
+  ...jest.requireActual('node:fs'),
+  unlink: jest.fn(),
+  createReadStream: jest.fn(() => jest.requireActual('node:stream').Readable.from([])),
+}));
 jest.mock('@nestjs/schedule', () => ({
   Cron: () => () => undefined,
   CronExpression: { EVERY_5_MINUTES: '*/5 * * * *', EVERY_MINUTE: '* * * * *' },
@@ -33,12 +39,23 @@ const enrolled = (overrides: Record<string, unknown> = {}) => ({
   },
   requirement: { findUnique: jest.fn().mockResolvedValue({ programId: 'program-1' }) },
   requirementCompletion: { upsert: jest.fn().mockResolvedValue({ requirementId: 'task-1' }) },
-  participantPayment: { create: jest.fn().mockReturnValue('create'), findMany: jest.fn() },
+  participantPayment: {
+    create: jest.fn().mockReturnValue('create'),
+    findMany: jest.fn(),
+    findUnique: jest.fn().mockResolvedValue(null),
+    findFirst: jest
+      .fn()
+      .mockResolvedValue({ userId: 'person-1', amount: 1000, paidAt: new Date(), proofPath: 'old.jpg' }),
+    update: jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 'payment-1', ...data })),
+  },
   $transaction: jest.fn().mockResolvedValue([{ id: 'payment-1' }]),
   ...overrides,
 });
 
-const serviceWith = (prisma: object) => new UsersOnProgramsService(prisma as never, {} as never, {} as never);
+const mailer = (sendPaymentRecorded = jest.fn().mockResolvedValue(undefined)) => ({ sendPaymentRecorded });
+
+const serviceWith = (prisma: object, mail: object = mailer()) =>
+  new UsersOnProgramsService(prisma as never, {} as never, {} as never, mail as never);
 
 describe('Staff task actions', () => {
   it('marks a task done for a participant and records who did it', async () => {
@@ -100,6 +117,100 @@ describe('Participant payments', () => {
     );
   });
 
+  it('pays each participant once', async () => {
+    const prisma = enrolled();
+    prisma.participantPayment.findUnique.mockResolvedValue({ id: 'payment-1' });
+    await expect(
+      serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, proof),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('emails the participant and notes when they were told', async () => {
+    const prisma = enrolled();
+    prisma.participantPayment.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      amount: 1000,
+      paidAt: new Date('2026-11-12T17:00:00Z'),
+      programId: 'program-1',
+      user: { email: 'jordan@example.org', firstName: 'Jordan' },
+      program: { name: 'Pilot' },
+    });
+    const mail = mailer();
+    const payment = await serviceWith(prisma, mail).recordPayment('program-1', 'person-1', 'staff-1', body, proof);
+    expect(mail.sendPaymentRecorded).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'jordan@example.org', programName: 'Pilot', amount: 1000 }),
+    );
+    expect(payment).toEqual(expect.objectContaining({ notifiedAt: expect.any(Date) }));
+  });
+
+  it('keeps the payment when the email cannot be sent', async () => {
+    const prisma = enrolled();
+    prisma.participantPayment.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      amount: 1000,
+      paidAt: new Date(),
+      programId: 'program-1',
+      user: { email: 'jordan@example.org', firstName: 'Jordan' },
+      program: { name: 'Pilot' },
+    });
+    const payment = await serviceWith(
+      prisma,
+      mailer(jest.fn().mockRejectedValue(new Error('smtp down'))),
+    ).recordPayment('program-1', 'person-1', 'staff-1', body, proof);
+    expect(payment).toEqual({ id: 'payment-1' });
+    expect(prisma.participantPayment.update).not.toHaveBeenCalled();
+  });
+
+  it('moves the total paid out by the change when staff edit the amount', async () => {
+    const prisma = enrolled();
+    await serviceWith(prisma).updatePayment('program-1', 'payment-1', { amount: '1200' });
+    expect(prisma.usersOnPrograms.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ totalAmountPaidOut: { increment: 200 } }) }),
+    );
+  });
+
+  it('swaps the proof and asks the participant to look again', async () => {
+    const prisma = enrolled();
+    await serviceWith(prisma).replacePaymentProof('program-1', 'payment-1', proof);
+    expect(prisma.participantPayment.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { proofName: 'check.jpg', proofType: 'image/jpeg', proofPath: 'images/abc.jpg', proofViewedAt: null },
+      }),
+    );
+  });
+
+  it('shows participants their own payout and goal only when they are in the program', async () => {
+    const prisma = enrolled({
+      usersOnPrograms: {
+        findUnique: jest.fn().mockResolvedValue({ program: { savingsGoal: 1000 } }),
+        update: jest.fn(),
+      },
+    });
+    await expect(serviceWith(prisma).getMyPayout('program-1', 'person-1')).resolves.toEqual({
+      savingsGoal: 1000,
+      payment: null,
+    });
+    prisma.usersOnPrograms.findUnique.mockResolvedValue(null);
+    await expect(serviceWith(prisma).getMyPayout('program-1', 'person-1')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
+  it('notes the first time a participant opens their proof', async () => {
+    const prisma = enrolled();
+    prisma.participantPayment.findUnique.mockResolvedValue({
+      id: 'payment-1',
+      proofName: 'check.jpg',
+      proofType: 'image/jpeg',
+      proofPath: 'images/abc.jpg',
+      proofViewedAt: null,
+    });
+    await serviceWith(prisma).getMyPayoutProof('program-1', 'person-1');
+    expect(prisma.participantPayment.update).toHaveBeenCalledWith({
+      where: { id: 'payment-1' },
+      data: { proofViewedAt: expect.any(Date) },
+    });
+  });
+
   it('refuses payments for people outside the program', async () => {
     const prisma = enrolled({ usersOnPrograms: { findUnique: jest.fn().mockResolvedValue(null), update: jest.fn() } });
     await expect(
@@ -145,6 +256,8 @@ describe('Participant payments', () => {
     'uncompleteForParticipant',
     'getPayments',
     'recordPayment',
+    'updatePayment',
+    'replacePaymentProof',
     'getPaymentProof',
   ] as const)('guards %s with session and staff roles', (method) => {
     expect(Reflect.getMetadata(GUARDS_METADATA, UsersOnProgramsController.prototype[method])).toEqual([

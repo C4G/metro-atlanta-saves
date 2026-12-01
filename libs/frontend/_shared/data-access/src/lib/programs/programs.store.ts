@@ -10,7 +10,8 @@ import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import type { CheckpointName, Enrollment, Program } from '@mas/prisma-client/browser';
 import { debounceTime, distinctUntilChanged, exhaustMap, pipe, switchMap } from 'rxjs';
 
-type AddProgram = Omit<Program, 'id' | 'createdAt' | 'updatedAt'>;
+type AddProgram = Omit<Program, 'id' | 'createdAt' | 'updatedAt' | 'savingsGoal'> &
+  Partial<Pick<Program, 'savingsGoal'>>;
 
 export type ProgramCardStatus = 'active' | 'archived' | 'open' | 'closed';
 
