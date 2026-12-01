@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-auth',
   preset: '../../../jest.preset.js',

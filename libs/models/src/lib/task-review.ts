@@ -1,3 +1,4 @@
+import { ProgramSetup } from './program-setup';
 import {
   Checkpoint,
   Image,
@@ -59,12 +60,17 @@ export type ParticipantPayment = Pick<
   | 'proofType'
   | 'notifiedAt'
   | 'proofViewedAt'
+  | 'stage'
 > & { recordedBy: Pick<User, 'id' | 'firstName' | 'lastName'> | null };
+
+export type MyPaymentRecord = Pick<
+  PaymentRecord,
+  'id' | 'amount' | 'paidAt' | 'checkNumber' | 'paidBy' | 'proofName' | 'proofType' | 'stage'
+>;
 
 export type MyPayout = {
   savingsGoal: number | null;
-  payment: Pick<
-    PaymentRecord,
-    'id' | 'amount' | 'paidAt' | 'checkNumber' | 'paidBy' | 'proofName' | 'proofType'
-  > | null;
+  setup: ProgramSetup;
+  payment: MyPaymentRecord | null;
+  payments: MyPaymentRecord[];
 };

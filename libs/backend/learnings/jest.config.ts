@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-learnings',
   preset: '../../../jest.preset.js',

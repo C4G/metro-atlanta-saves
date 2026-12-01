@@ -31,6 +31,7 @@ describe('ProgramsService', () => {
       expect.objectContaining({
         where: {
           partnerId: 'partner-1',
+          isTemplate: false,
           OR: [
             { name: { contains: 'savings', mode: 'insensitive' } },
             { description: { contains: 'savings', mode: 'insensitive' } },
@@ -45,6 +46,6 @@ describe('ProgramsService', () => {
 
     await service.findAll('   ');
 
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { isTemplate: false } }));
   });
 });

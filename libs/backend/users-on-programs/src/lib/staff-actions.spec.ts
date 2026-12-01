@@ -38,6 +38,11 @@ const enrolled = (overrides: Record<string, unknown> = {}) => ({
     update: jest.fn().mockReturnValue('update'),
   },
   requirement: { findUnique: jest.fn().mockResolvedValue({ programId: 'program-1' }) },
+  program: {
+    findUnique: jest.fn().mockResolvedValue({
+      setup: { midPayouts: [{ month: 2, amount: 200, proof: true }], creditScore: true, creditBonusPayment: 'final' },
+    }),
+  },
   requirementCompletion: { upsert: jest.fn().mockResolvedValue({ requirementId: 'task-1' }) },
   participantPayment: {
     create: jest.fn().mockReturnValue('create'),
@@ -109,6 +114,7 @@ describe('Participant payments', () => {
           proofName: 'check.jpg',
           proofPath: 'images/abc.jpg',
           recordedById: 'staff-1',
+          stage: 'final',
         }),
       }),
     );
@@ -117,13 +123,28 @@ describe('Participant payments', () => {
     );
   });
 
-  it('pays each participant once', async () => {
+  it('pays each payout once', async () => {
     const prisma = enrolled();
     prisma.participantPayment.findUnique.mockResolvedValue({ id: 'payment-1' });
     await expect(
       serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, proof),
     ).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.participantPayment.findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { programId_userId_stage: { programId: 'program-1', userId: 'person-1', stage: 'final' } },
+      }),
+    );
     expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('records a mid-program payout as its own stage, and refuses stages the program does not have', async () => {
+    const prisma = enrolled();
+    await serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', { ...body, stage: 'month-2' }, proof);
+    expect(prisma.participantPayment.create.mock.calls[0][0].data.stage).toBe('month-2');
+
+    await expect(
+      serviceWith(enrolled()).recordPayment('program-1', 'person-1', 'staff-1', { ...body, stage: 'month-4' }, proof),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('emails the participant and notes when they were told', async () => {
@@ -181,13 +202,17 @@ describe('Participant payments', () => {
   it('shows participants their own payout and goal only when they are in the program', async () => {
     const prisma = enrolled({
       usersOnPrograms: {
-        findUnique: jest.fn().mockResolvedValue({ program: { savingsGoal: 1000 } }),
+        findUnique: jest.fn().mockResolvedValue({ program: { savingsGoal: 1000, setup: null } }),
         update: jest.fn(),
       },
     });
+    const midPayment = { id: 'payment-2', stage: 'month-2', amount: 200 };
+    prisma.participantPayment.findMany.mockResolvedValue([midPayment]);
     await expect(serviceWith(prisma).getMyPayout('program-1', 'person-1')).resolves.toEqual({
       savingsGoal: 1000,
+      setup: expect.objectContaining({ creditScore: true, midPayouts: [] }),
       payment: null,
+      payments: [midPayment],
     });
     prisma.usersOnPrograms.findUnique.mockResolvedValue(null);
     await expect(serviceWith(prisma).getMyPayout('program-1', 'person-1')).rejects.toBeInstanceOf(
@@ -197,7 +222,7 @@ describe('Participant payments', () => {
 
   it('notes the first time a participant opens their proof', async () => {
     const prisma = enrolled();
-    prisma.participantPayment.findUnique.mockResolvedValue({
+    prisma.participantPayment.findFirst.mockResolvedValue({
       id: 'payment-1',
       proofName: 'check.jpg',
       proofType: 'image/jpeg',
@@ -227,7 +252,7 @@ describe('Participant payments', () => {
   );
 
   it('requires a photo of the check', async () => {
-    const controller = new UsersOnProgramsController({} as never, {} as never);
+    const controller = new UsersOnProgramsController({} as never, {} as never, {} as never);
     await expect(
       controller.recordPayment({ user: { id: 'staff-1' } } as never, 'program-1', 'person-1', body),
     ).rejects.toBeInstanceOf(BadRequestException);
@@ -238,6 +263,7 @@ describe('Participant payments', () => {
     const controller = new UsersOnProgramsController(
       { recordPayment: record } as never,
       { findOne: jest.fn().mockResolvedValue({ partnerId: 'partner-1' }) } as never,
+      {} as never,
     );
     await expect(
       controller.recordPayment(

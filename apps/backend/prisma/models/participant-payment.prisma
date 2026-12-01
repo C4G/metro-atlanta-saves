@@ -17,7 +17,8 @@ model ParticipantPayment {
   recordedBy    User?     @relation("PaymentRecorder", fields: [recordedById], references: [id], onDelete: SetNull)
   notifiedAt    DateTime?
   proofViewedAt DateTime?
+  stage         String    @default("final")
 
-  @@unique([programId, userId])
+  @@unique([programId, userId, stage])
   @@map("participant_payments")
 }

@@ -54,6 +54,7 @@ describe('UsersOnProgramsService requirement actions', () => {
       } as any,
       { getTotalAmountSaved } as any,
       { reconcileUserProgram } as any,
+      {} as any,
     );
   });
 
