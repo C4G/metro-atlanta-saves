@@ -7,3 +7,4 @@ export * from './participant-insights.store';
 export * from './program-insights.store';
 export * from './program-payments.store';
 export * from './my-payout.store';
+export * from './program-month';

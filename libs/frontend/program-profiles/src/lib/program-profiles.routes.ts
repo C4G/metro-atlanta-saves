@@ -47,6 +47,17 @@ export const programProfilesRoutes: Route[] = [
           },
         },
       },
+      {
+        path: 'materials',
+        loadComponent: () => import('./materials/materials.component'),
+        resolve: [seoResolver],
+        data: {
+          seo: {
+            title: `Materials ${TITLE_SUFFIX}`,
+            description: 'Videos, slides and resources from your program team',
+          },
+        },
+      },
       { path: 'course-progress', pathMatch: 'full', redirectTo: 'progress' },
       { path: 'savings', pathMatch: 'full', redirectTo: 'progress' },
       { path: 'receipts', pathMatch: 'full', redirectTo: 'progress' },

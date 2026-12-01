@@ -58,7 +58,12 @@ describe('Program pages shell', () => {
     toggle()?.click();
     fixture.detectChanges();
 
-    expect(tabs()).toEqual(['trending_up My progress', 'groups Participants', 'insights My insights']);
+    expect(tabs()).toEqual([
+      'trending_up My progress',
+      'folder_open Materials',
+      'groups Participants',
+      'insights My insights',
+    ]);
     expect(toggle()?.getAttribute('aria-label')).toBe('Hide other program pages');
   });
 

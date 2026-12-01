@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { ProgramSessionView, sessionDateParts, sessionTimeLabel } from '@mas/models';
 
@@ -79,15 +79,38 @@ const JOIN =
           </p>
         </div>
         @if (layout() === 'inline') {
-          <ng-container *ngTemplateOutlet="action" />
+          <span class="flex flex-wrap items-center gap-2">
+            <ng-container *ngTemplateOutlet="extra" />
+            <ng-container *ngTemplateOutlet="action" />
+          </span>
         }
       </div>
       @if (layout() === 'stack' && !view.ended) {
-        <div class="col-span-2 border-t-[1.5px] border-dashed border-review/30 px-3 pb-3 pt-2.5">
+        <div class="col-span-2 flex flex-col gap-2 border-t-[1.5px] border-dashed border-review/30 px-3 pb-3 pt-2.5">
+          <ng-container *ngTemplateOutlet="extra; context: { full: true }" />
           <ng-container *ngTemplateOutlet="action; context: { full: true }" />
+        </div>
+      } @else if (layout() === 'stack' && materialLabel()) {
+        <div class="col-span-2 border-t-[1.5px] border-dashed border-review/30 px-3 pb-3 pt-2.5">
+          <ng-container *ngTemplateOutlet="extra; context: { full: true }" />
         </div>
       }
     </article>
+
+    <ng-template #extra let-full="full">
+      @if (materialLabel(); as label) {
+        <button
+          type="button"
+          [class]="joinClass + ' border-brand/25 bg-surface-raised/70 text-ink hover:border-brand/70'"
+          [class.w-full]="full"
+          [attr.aria-label]="label + ' for ' + session().name"
+          (click)="materialOpen.emit()"
+        >
+          <mat-icon class="mas-icon-sm" aria-hidden="true">slideshow</mat-icon>
+          {{ label }}
+        </button>
+      }
+    </ng-template>
 
     <ng-template #action let-full="full">
       @if (view.ended) {
@@ -127,6 +150,8 @@ export class SessionTicketComponent {
   readonly session = input.required<ProgramSessionView>();
   readonly layout = input<SessionTicketLayout>('inline');
   readonly now = input<Date>(new Date());
+  readonly materialLabel = input<string | null>(null);
+  readonly materialOpen = output<void>();
   readonly joinClass = JOIN;
   readonly ticket = computed(() => sessionTicketView(this.session(), this.now()));
 }

@@ -16,17 +16,22 @@ import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
-import { ProgramSetup, resolveSetup } from '@mas/models';
-import { ActivatedRoute } from '@angular/router';
+import { MATERIAL_KINDS, MaterialKind, ProgramMaterialView, ProgramSetup, resolveSetup } from '@mas/models';
+import { MatDialog } from '@angular/material/dialog';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   LoaderComponent,
+  materialIcon,
+  materialMeta,
   NextSessionBannerComponent,
+  openMaterial,
   SectionPanelComponent,
   SessionTicketComponent,
   SpinnerComponent,
 } from '@mas/frontend-shared-components';
 import {
   MonthlyProgressStore,
+  ProgramMaterialsStore,
   ProgramSessionsStore,
   ProgramsStore,
   TrackerMonthState,
@@ -87,10 +92,11 @@ const FIELD_CLASS =
     NgTemplateOutlet,
     PayoutPanelComponent,
     ReactiveFormsModule,
+    RouterLink,
     SectionPanelComponent,
     SpinnerComponent,
   ],
-  providers: [MonthlyProgressStore, ProgramSessionsStore],
+  providers: [MonthlyProgressStore, ProgramSessionsStore, ProgramMaterialsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (progressStore.loading()) {
@@ -236,7 +242,14 @@ const FIELD_CLASS =
                   </div>
                   <div class="flex flex-col gap-2">
                     @for (session of monthSessions; track session.id) {
-                      <mas-session-ticket [session]="session" layout="stack" [now]="now" />
+                      @let attached = materialsStore.bySession().get(session.id)?.[0];
+                      <mas-session-ticket
+                        [session]="session"
+                        layout="stack"
+                        [now]="now"
+                        [materialLabel]="attached ? kindLabel(attached.kind) : null"
+                        (materialOpen)="attached && openMaterial(attached)"
+                      />
                     }
                   </div>
                 }
@@ -326,6 +339,49 @@ const FIELD_CLASS =
                   >
                     No tasks for {{ month.name }}
                   </p>
+                }
+                @let monthMaterials = materialsStore.byMonth().get(month.number) ?? [];
+                @if (monthMaterials.length) {
+                  <div class="mt-2 flex items-baseline justify-between gap-2">
+                    <h3 class="text-sm font-bold">Materials</h3>
+                    <a
+                      [routerLink]="['../materials']"
+                      class="text-xs font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      See all materials
+                    </a>
+                  </div>
+                  <ul class="flex flex-col gap-2">
+                    @for (material of monthMaterials.slice(0, 3); track material.id) {
+                      <li>
+                        <button
+                          type="button"
+                          class="grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-brand/25 bg-surface-raised/70 px-3 py-2 text-left transition-colors hover:border-brand/70 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          (click)="openMaterial(material)"
+                        >
+                          <span
+                            class="flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-soft/80 text-brand-strong"
+                            aria-hidden="true"
+                          >
+                            <mat-icon class="mas-icon-md">{{ materialIcon(material.kind) }}</mat-icon>
+                          </span>
+                          <span class="min-w-0">
+                            <span class="flex items-center gap-1.5 truncate text-sm font-bold">
+                              @if (!material.viewed) {
+                                <span class="h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                                <span class="sr-only">New:</span>
+                              }
+                              {{ material.title }}
+                            </span>
+                            <span class="block truncate text-xs text-ink-muted">{{ materialMeta(material) }}</span>
+                          </span>
+                          <span class="text-xs font-bold text-brand-strong">
+                            {{ material.kind === 'video' ? 'Watch' : 'Open' }}
+                          </span>
+                        </button>
+                      </li>
+                    }
+                  </ul>
                 }
               </div>
 
@@ -530,6 +586,11 @@ export default class ProgressComponent {
   });
 
   readonly sessionsStore = inject(ProgramSessionsStore);
+  readonly materialsStore = inject(ProgramMaterialsStore);
+  private readonly dialog = inject(MatDialog);
+  readonly materialIcon = materialIcon;
+  readonly materialMeta = materialMeta;
+  readonly kindLabel = (kind: MaterialKind) => MATERIAL_KINDS.find(({ value }) => value === kind)?.label ?? 'Open';
   private readonly programsStore = inject(ProgramsStore);
   readonly setup = computed(() => {
     const program = this.programsStore.program();
@@ -538,11 +599,19 @@ export default class ProgressComponent {
   readonly goalHint = computed(() => participantGoalHint(this.setup(), this.progressStore.trackerMonths().length));
   readonly now = new Date();
 
+  openMaterial(material: ProgramMaterialView): void {
+    openMaterial(this.dialog, material, this.materialsStore.fileUrl(material.id), () =>
+      this.materialsStore.markViewed(material.id),
+    );
+    if (material.fileName) this.materialsStore.markViewed(material.id);
+  }
+
   readonly loadEffect = effect(() => {
     const id = this.id();
     untracked(() => {
       this.progressStore.load(id);
       this.sessionsStore.load(id);
+      this.materialsStore.load(id);
     });
   });
   private openedFragment: string | null = null;
