@@ -5,7 +5,7 @@ import { FINAL_STAGE, ParticipantPayment } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { exhaustMap, pipe, switchMap, tap } from 'rxjs';
+import { catchError, exhaustMap, forkJoin, map, of, pipe, switchMap, tap } from 'rxjs';
 
 export type PaymentDetails = {
   amount: string;
@@ -18,18 +18,20 @@ export type PaymentDetails = {
 export type PaymentForm = PaymentDetails & {
   userId: string;
   stage?: string;
-  proof: File;
+  proofs: File[];
   onSaved: (payment: ParticipantPayment) => void;
 };
 
-export type PaymentProof = { paymentId: string; url: string; name: string; isImage: boolean };
+export type PaymentProof = { id: string; paymentId: string; url: string; name: string; isImage: boolean };
+
+export const MAX_PAYMENT_PROOFS = 10;
 
 type PaymentsState = {
   programId: string;
   payments: ParticipantPayment[];
   saving: boolean;
   error: string;
-  proof: PaymentProof | null;
+  proofs: PaymentProof[];
   proofLoading: boolean;
 };
 
@@ -38,7 +40,7 @@ const initialState: PaymentsState = {
   payments: [],
   saving: false,
   error: '',
-  proof: null,
+  proofs: [],
   proofLoading: false,
 };
 
@@ -103,7 +105,7 @@ export const ProgramPaymentsStore = signalStore(
               viewedLabel: payment.proofViewedAt
                 ? `Participant opened the proof on ${formatDate(payment.proofViewedAt, 'MMM d, y', locale)}`
                 : 'Participant hasn’t opened the proof yet',
-              isImage: DISPLAYABLE_PROOF_TYPES.includes(payment.proofType),
+              proofCountLabel: `${payment.proofs.length} ${payment.proofs.length === 1 ? 'proof' : 'proofs'}`,
               form: {
                 amount: payment.amount.toFixed(2),
                 paidAt: paymentDateInput(payment.paidAt),
@@ -120,14 +122,41 @@ export const ProgramPaymentsStore = signalStore(
     const base = () => `/api/users-on-programs/program/${store.programId()}`;
     const replace = (payment: ParticipantPayment) =>
       patchState(store, { payments: store.payments().map((item) => (item.id === payment.id ? payment : item)) });
-    const clearProof = () => {
-      const proof = store.proof();
-      if (proof) URL.revokeObjectURL(proof.url);
-      patchState(store, { proof: null });
+    const clearProofs = () => {
+      store.proofs().forEach(({ url }) => url && URL.revokeObjectURL(url));
+      patchState(store, { proofs: [] });
+    };
+    const fetchProofs = (payment: ParticipantPayment) =>
+      forkJoin(
+        payment.proofs.map((proof) =>
+          http.get(`${base()}/payments/${payment.id}/proofs/${proof.id}`, { responseType: 'blob' }).pipe(
+            map(
+              (file): PaymentProof => ({
+                id: proof.id,
+                paymentId: payment.id,
+                url: URL.createObjectURL(file),
+                name: proof.name,
+                isImage: DISPLAYABLE_PROOF_TYPES.includes(file.type || proof.type),
+              }),
+            ),
+            catchError(() =>
+              of<PaymentProof>({ id: proof.id, paymentId: payment.id, url: '', name: proof.name, isImage: false }),
+            ),
+          ),
+        ),
+      );
+    const showProofs = (payment: ParticipantPayment) => {
+      patchState(store, { proofLoading: true });
+      return (payment.proofs.length ? fetchProofs(payment) : of([])).pipe(
+        tap((proofs) => {
+          clearProofs();
+          patchState(store, { proofs, proofLoading: false });
+        }),
+      );
     };
     return {
       clearError: () => patchState(store, { error: '' }),
-      clearProof,
+      clearProofs,
       load: rxMethod<string>(
         pipe(
           tap((programId) => patchState(store, { programId, payments: [] })),
@@ -144,11 +173,11 @@ export const ProgramPaymentsStore = signalStore(
       record: rxMethod<PaymentForm>(
         pipe(
           tap(() => patchState(store, { saving: true, error: '' })),
-          exhaustMap(({ userId, proof, onSaved, stage, ...details }) => {
+          exhaustMap(({ userId, proofs, onSaved, stage, ...details }) => {
             const form = new FormData();
             Object.entries(detailsForm(details)).forEach(([key, value]) => value && form.append(key, value));
             if (stage) form.append('stage', stage);
-            form.append('proof', proof);
+            proofs.forEach((proof) => form.append('proof', proof));
             return http.post<ParticipantPayment>(`${base()}/participants/${userId}/payments`, form).pipe(
               tapResponse({
                 next: (payment) => {
@@ -185,29 +214,21 @@ export const ProgramPaymentsStore = signalStore(
           ),
         ),
       ),
-      replaceProof: rxMethod<{ paymentId: string; proof: File }>(
+      addProofs: rxMethod<{ paymentId: string; files: File[] }>(
         pipe(
           tap(() => patchState(store, { saving: true, error: '' })),
-          exhaustMap(({ paymentId, proof }) => {
+          exhaustMap(({ paymentId, files }) => {
             const form = new FormData();
-            form.append('proof', proof);
-            return http.put<ParticipantPayment>(`${base()}/payments/${paymentId}/proof`, form).pipe(
+            files.forEach((file) => form.append('proof', file));
+            return http.post<ParticipantPayment>(`${base()}/payments/${paymentId}/proofs`, form).pipe(
+              tap((payment) => replace(payment)),
+              switchMap((payment) => showProofs(payment)),
               tapResponse({
-                next: (payment) => {
-                  replace(payment);
-                  clearProof();
-                  patchState(store, {
-                    proof: {
-                      paymentId,
-                      url: URL.createObjectURL(proof),
-                      name: payment.proofName,
-                      isImage: DISPLAYABLE_PROOF_TYPES.includes(payment.proofType),
-                    },
-                  });
-                },
+                next: () => undefined,
                 error: (error) =>
                   patchState(store, {
-                    error: errorMessage(error, 'We could not replace the proof. Please try again.'),
+                    error: errorMessage(error, 'We could not add the proof. Please try again.'),
+                    proofLoading: false,
                   }),
                 finalize: () => patchState(store, { saving: false }),
               }),
@@ -215,34 +236,46 @@ export const ProgramPaymentsStore = signalStore(
           }),
         ),
       ),
-      loadProof: rxMethod<string>(
+      removeProof: rxMethod<{ paymentId: string; proofId: string }>(
         pipe(
-          tap(() => {
-            clearProof();
-            patchState(store, { proofLoading: true });
-          }),
-          switchMap((paymentId) =>
-            http.get(`${base()}/payments/${paymentId}/proof`, { responseType: 'blob' }).pipe(
+          tap(() => patchState(store, { saving: true, error: '' })),
+          exhaustMap(({ paymentId, proofId }) =>
+            http.delete<ParticipantPayment>(`${base()}/payments/${paymentId}/proofs/${proofId}`).pipe(
               tapResponse({
-                next: (file) => {
-                  const payment = store.payments().find(({ id }) => id === paymentId);
-                  patchState(store, {
-                    proof: {
-                      paymentId,
-                      url: URL.createObjectURL(file),
-                      name: payment?.proofName ?? 'Proof of payment',
-                      isImage: DISPLAYABLE_PROOF_TYPES.includes(file.type || payment?.proofType || ''),
-                    },
-                  });
+                next: (payment) => {
+                  replace(payment);
+                  const removed = store.proofs().find(({ id }) => id === proofId);
+                  if (removed?.url) URL.revokeObjectURL(removed.url);
+                  patchState(store, { proofs: store.proofs().filter(({ id }) => id !== proofId) });
                 },
-                error: () => patchState(store, { proof: null }),
-                finalize: () => patchState(store, { proofLoading: false }),
+                error: (error) =>
+                  patchState(store, {
+                    error: errorMessage(error, 'We could not remove the proof. Please try again.'),
+                  }),
+                finalize: () => patchState(store, { saving: false }),
               }),
             ),
           ),
         ),
       ),
+      loadProofs: rxMethod<string>(
+        pipe(
+          switchMap((paymentId) => {
+            const payment = store.payments().find(({ id }) => id === paymentId);
+            if (!payment) {
+              clearProofs();
+              return of([]);
+            }
+            return showProofs(payment).pipe(
+              catchError(() => {
+                patchState(store, { proofLoading: false });
+                return of([]);
+              }),
+            );
+          }),
+        ),
+      ),
     };
   }),
-  withHooks({ onDestroy: (store) => store.clearProof() }),
+  withHooks({ onDestroy: (store) => store.clearProofs() }),
 );

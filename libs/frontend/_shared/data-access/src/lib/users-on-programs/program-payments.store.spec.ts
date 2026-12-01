@@ -20,8 +20,7 @@ const payment = (overrides: Partial<ParticipantPayment>): ParticipantPayment => 
   checkNumber: '1048',
   paidBy: null,
   note: null,
-  proofName: 'check.jpg',
-  proofType: 'image/jpeg',
+  proofs: [{ id: 'proof-1', name: 'check.jpg', type: 'image/jpeg' }],
   notifiedAt: null,
   proofViewedAt: null,
   stage: 'final',
@@ -88,7 +87,7 @@ describe('ProgramPaymentsStore', () => {
         recordedByLabel: 'Recorded by Dana Brooks',
         notifiedLabel: 'Email not sent',
         viewedLabel: 'Participant hasn’t opened the proof yet',
-        isImage: true,
+        proofCountLabel: '1 proof',
       }),
     );
     expect(view?.form).toEqual({ amount: '1000.00', paidAt: '2026-11-12', checkNumber: '1048', paidBy: '', note: '' });
@@ -97,14 +96,15 @@ describe('ProgramPaymentsStore', () => {
   it('sends the form with its proof and adds the saved payment', () => {
     const onSaved = jest.fn();
     const proof = new File(['check'], 'check.jpg', { type: 'image/jpeg' });
-    store.record({ userId: 'person-2', ...details, proof, onSaved });
+    const receipt = new File(['receipt'], 'receipt.pdf', { type: 'application/pdf' });
+    store.record({ userId: 'person-2', ...details, proofs: [proof, receipt], onSaved });
     const request = http.expectOne(`${base}/participants/person-2/payments`);
     const body = request.request.body as FormData;
     expect(body.get('amount')).toBe('1200.00');
     expect(body.get('checkNumber')).toBe('1049');
     expect(body.get('paidAt')).toBe(paymentDate('2026-11-13'));
     expect(body.has('note')).toBe(false);
-    expect(body.get('proof')).toBe(proof);
+    expect(body.getAll('proof')).toEqual([proof, receipt]);
     const saved = payment({ id: 'payment-2', userId: 'person-2' });
     request.flush(saved);
     expect(onSaved).toHaveBeenCalledWith(saved);
@@ -113,7 +113,7 @@ describe('ProgramPaymentsStore', () => {
   });
 
   it('shows the server’s reason when a payment is refused', () => {
-    store.record({ userId: 'person-1', ...details, proof: new File(['x'], 'x.jpg'), onSaved: jest.fn() });
+    store.record({ userId: 'person-1', ...details, proofs: [new File(['x'], 'x.jpg')], onSaved: jest.fn() });
     http
       .expectOne(`${base}/participants/person-1/payments`)
       .flush({ message: ['This participant has already been paid.'] }, { status: 409, statusText: 'Conflict' });
@@ -138,16 +138,40 @@ describe('ProgramPaymentsStore', () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
-  it('loads the proof as a file the window can show, and swaps it when replaced', () => {
-    store.loadProof('payment-1');
-    http.expectOne(`${base}/payments/payment-1/proof`).flush(new Blob(['x'], { type: 'image/jpeg' }));
-    expect(store.proof()).toEqual({ paymentId: 'payment-1', url: 'blob:proof', name: 'check.jpg', isImage: true });
+  it('loads every proof, adds more and removes one', () => {
+    store.loadProofs('payment-1');
+    http.expectOne(`${base}/payments/payment-1/proofs/proof-1`).flush(new Blob(['x'], { type: 'image/jpeg' }));
+    expect(store.proofs()).toEqual([
+      { id: 'proof-1', paymentId: 'payment-1', url: 'blob:proof', name: 'check.jpg', isImage: true },
+    ]);
 
-    store.replaceProof({ paymentId: 'payment-1', proof: new File(['pdf'], 'check.pdf', { type: 'application/pdf' }) });
-    const request = http.expectOne(`${base}/payments/payment-1/proof`);
-    expect(request.request.method).toBe('PUT');
-    request.flush(payment({ proofName: 'check.pdf', proofType: 'application/pdf' }));
+    store.addProofs({
+      paymentId: 'payment-1',
+      files: [new File(['pdf'], 'receipt.pdf', { type: 'application/pdf' })],
+    });
+    const add = http.expectOne(`${base}/payments/payment-1/proofs`);
+    expect(add.request.method).toBe('POST');
+    add.flush(
+      payment({
+        proofs: [
+          { id: 'proof-1', name: 'check.jpg', type: 'image/jpeg' },
+          { id: 'proof-2', name: 'receipt.pdf', type: 'application/pdf' },
+        ],
+      }),
+    );
+    http.expectOne(`${base}/payments/payment-1/proofs/proof-1`).flush(new Blob(['x'], { type: 'image/jpeg' }));
+    http.expectOne(`${base}/payments/payment-1/proofs/proof-2`).flush(new Blob(['y'], { type: 'application/pdf' }));
+    expect(store.proofs().map(({ id, isImage }) => [id, isImage])).toEqual([
+      ['proof-1', true],
+      ['proof-2', false],
+    ]);
+    expect(store.views().get('payment-1')?.proofCountLabel).toBe('2 proofs');
+
+    store.removeProof({ paymentId: 'payment-1', proofId: 'proof-2' });
+    const remove = http.expectOne(`${base}/payments/payment-1/proofs/proof-2`);
+    expect(remove.request.method).toBe('DELETE');
+    remove.flush(payment({}));
+    expect(store.proofs().map(({ id }) => id)).toEqual(['proof-1']);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:proof');
-    expect(store.proof()).toEqual(expect.objectContaining({ name: 'check.pdf', isImage: false }));
   });
 });

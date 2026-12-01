@@ -50,7 +50,7 @@ const PAYOUT_PILLS: Record<MyPayoutStatus, { label: string; icon: string; classN
                 <dt class="text-ink-muted">You saved</dt>
                 <dd class="font-bold tabular-nums">{{ view.savedLabel }}</dd>
               </dl>
-              @if (payout.proof(); as proof) {
+              @if (payout.proofs()[0]; as proof) {
                 <a
                   [href]="proof.url"
                   target="_blank"
@@ -58,33 +58,62 @@ const PAYOUT_PILLS: Record<MyPayoutStatus, { label: string; icon: string; classN
                   class="mt-4 inline-flex min-h-10 items-center gap-2 rounded-xl border border-brand/70 bg-surface-raised px-3 text-xs font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <mat-icon class="mas-icon-sm" aria-hidden="true">open_in_new</mat-icon>
-                  View proof of payment
+                  {{
+                    payout.proofs().length > 1 ? 'View proof 1 of ' + payout.proofs().length : 'View proof of payment'
+                  }}
                 </a>
               }
             </div>
-            @if (payout.proof(); as proof) {
-              @if (proof.isImage) {
-                <a
-                  [href]="proof.url"
-                  target="_blank"
-                  rel="noopener"
-                  class="block rotate-[-1deg] overflow-hidden rounded-xl bg-ink/5 p-1.5 shadow-sm transition-transform hover:rotate-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none"
-                  aria-label="Open the photo of your check full size"
-                >
-                  <img [src]="proof.url" alt="Photo of your check" class="max-h-56 w-full rounded-lg object-contain" />
-                </a>
-              } @else {
-                <a
-                  [href]="proof.url"
-                  target="_blank"
-                  rel="noopener"
-                  class="flex items-center gap-3 rounded-xl border border-brand/25 bg-surface-raised/70 p-3 text-sm font-bold hover:border-brand/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                >
-                  <mat-icon class="mas-icon-md text-brand-strong" aria-hidden="true">description</mat-icon>
-                  <span class="min-w-0 flex-1 truncate">{{ payment.proofName }}</span>
-                  <mat-icon class="mas-icon-sm text-ink-muted" aria-hidden="true">open_in_new</mat-icon>
-                </a>
-              }
+            @if (payout.proofs()[0]; as proof) {
+              <div class="flex min-w-0 flex-col gap-2">
+                @if (proof.isImage) {
+                  <a
+                    [href]="proof.url"
+                    target="_blank"
+                    rel="noopener"
+                    class="block rotate-[-1deg] overflow-hidden rounded-xl bg-ink/5 p-1.5 shadow-sm transition-transform hover:rotate-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand motion-reduce:transition-none"
+                    aria-label="Open the photo of your check full size"
+                  >
+                    <img
+                      [src]="proof.url"
+                      alt="Photo of your check"
+                      class="max-h-56 w-full rounded-lg object-contain"
+                    />
+                  </a>
+                } @else {
+                  <a
+                    [href]="proof.url"
+                    target="_blank"
+                    rel="noopener"
+                    class="flex items-center gap-3 rounded-xl border border-brand/25 bg-surface-raised/70 p-3 text-sm font-bold hover:border-brand/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <mat-icon class="mas-icon-md text-brand-strong" aria-hidden="true">description</mat-icon>
+                    <span class="min-w-0 flex-1 truncate">{{ proof.name }}</span>
+                    <mat-icon class="mas-icon-sm text-ink-muted" aria-hidden="true">open_in_new</mat-icon>
+                  </a>
+                }
+                @if (payout.proofs().length > 1) {
+                  <ul class="flex flex-wrap gap-2" aria-label="More proof of payment">
+                    @for (more of payout.proofs().slice(1); track more.id; let index = $index) {
+                      <li>
+                        <a
+                          [href]="more.url"
+                          target="_blank"
+                          rel="noopener"
+                          class="flex h-14 w-14 items-center justify-center overflow-hidden rounded-lg border border-brand/25 bg-surface-raised/70 transition-colors hover:border-brand/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          [attr.aria-label]="'Open proof ' + (index + 2) + ', ' + more.name"
+                        >
+                          @if (more.isImage) {
+                            <img [src]="more.url" alt="" class="h-full w-full object-cover" />
+                          } @else {
+                            <mat-icon class="mas-icon-md text-brand-strong" aria-hidden="true">description</mat-icon>
+                          }
+                        </a>
+                      </li>
+                    }
+                  </ul>
+                }
+              </div>
             } @else if (payout.proofLoading()) {
               <div class="aspect-[2.3/1] animate-pulse rounded-xl bg-ink/5 motion-reduce:animate-none"></div>
             }
@@ -149,14 +178,18 @@ const PAYOUT_PILLS: Record<MyPayoutStatus, { label: string; icon: string; classN
                   </span>
                   <span class="text-xl font-black tabular-nums">{{ milestone.amountLabel }}</span>
                   @if (milestone.paymentId) {
-                    <button
-                      type="button"
-                      class="inline-flex items-center gap-1.5 self-start text-xs font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                      (click)="payout.openProof(milestone.paymentId)"
-                    >
-                      <mat-icon class="mas-icon-sm" aria-hidden="true">open_in_new</mat-icon>
-                      View proof of payment
-                    </button>
+                    <span class="flex flex-wrap gap-x-3 gap-y-1">
+                      @for (proofId of milestone.proofIds; track proofId; let index = $index) {
+                        <button
+                          type="button"
+                          class="inline-flex min-h-8 items-center gap-1.5 text-xs font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          (click)="payout.openProof(proofId)"
+                        >
+                          <mat-icon class="mas-icon-sm" aria-hidden="true">open_in_new</mat-icon>
+                          {{ milestone.proofIds.length > 1 ? 'Proof ' + (index + 1) : 'View proof of payment' }}
+                        </button>
+                      }
+                    </span>
                   } @else if (view.brokerage) {
                     <span class="text-xs text-ink-muted">Deposit it into your brokerage account once it arrives.</span>
                   }
@@ -180,10 +213,15 @@ export class PayoutPanelComponent {
     untracked(() => this.payout.load(programId));
   });
 
+  private loadedProofsFor = '';
+
   readonly proofEffect = effect(() => {
-    const paid = this.payout.view()?.status === 'paid';
+    const payment = this.payout.payout()?.payment;
+    const key = payment ? payment.proofs.map(({ id }) => id).join(',') : '';
     untracked(() => {
-      if (paid && !this.payout.proof() && !this.payout.proofLoading()) this.payout.loadProof();
+      if (!key || key === this.loadedProofsFor) return;
+      this.loadedProofsFor = key;
+      this.payout.loadProofs();
     });
   });
 }
