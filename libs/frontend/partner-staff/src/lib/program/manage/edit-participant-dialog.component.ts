@@ -94,7 +94,7 @@ export const toNumber = (value: string) => {
           </section>
 
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-work-heading">
-            <h3 id="edit-work-heading" class="text-sm font-bold">Work and income</h3>
+            <h3 id="edit-work-heading" class="text-sm font-bold">{{ setup().income ? 'Work and income' : 'Work' }}</h3>
             <div class="grid gap-3 sm:grid-cols-3">
               <div class="flex flex-col gap-1.5">
                 <label for="edit-employer" [class]="labelClass">Place of employment</label>
@@ -110,23 +110,25 @@ export const toNumber = (value: string) => {
               </div>
             </div>
             <div class="grid gap-3 sm:grid-cols-2">
-              <div class="flex flex-col gap-1.5">
-                <label for="edit-income" [class]="labelClass">Annual income</label>
-                <span class="relative block">
-                  <span
-                    class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted"
-                    aria-hidden="true"
-                  >
-                    $
+              @if (setup().income) {
+                <div class="flex flex-col gap-1.5">
+                  <label for="edit-income" [class]="labelClass">Annual income</label>
+                  <span class="relative block">
+                    <span
+                      class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted"
+                      aria-hidden="true"
+                    >
+                      $
+                    </span>
+                    <input
+                      id="edit-income"
+                      formControlName="annualIncome"
+                      inputmode="decimal"
+                      [class]="fieldClass + ' pl-7 tabular-nums'"
+                    />
                   </span>
-                  <input
-                    id="edit-income"
-                    formControlName="annualIncome"
-                    inputmode="decimal"
-                    [class]="fieldClass + ' pl-7 tabular-nums'"
-                  />
-                </span>
-              </div>
+                </div>
+              }
               <div class="flex flex-col gap-1.5">
                 <label for="edit-months" [class]="labelClass">Months employed</label>
                 <input
@@ -170,7 +172,7 @@ export const toNumber = (value: string) => {
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-status-heading">
             <h3 id="edit-status-heading" class="text-sm font-bold">Status</h3>
             <div class="grid gap-2 sm:grid-cols-2">
-              @for (flag of flags; track flag.key) {
+              @for (flag of flags(); track flag.key) {
                 @let on = flagValue(flag.key);
                 <button
                   type="button"
@@ -241,7 +243,10 @@ export class EditParticipantDialogComponent {
   private readonly paymentsStore = inject(ProgramPaymentsStore);
   readonly programs = inject(ProgramsStore);
   readonly requirements = inject(RequirementsStore);
-  readonly flags = FLAGS;
+  readonly setup = computed(() => resolveSetup(this.programs.program()?.setup));
+  readonly flags = computed(() =>
+    FLAGS.filter(({ key }) => key !== 'creditScoreIncentive' || this.setup().creditScore),
+  );
   readonly labelClass = LABEL;
   readonly fieldClass = FIELD;
   readonly rowClass = ROW;
@@ -255,7 +260,7 @@ export class EditParticipantDialogComponent {
 
   readonly record = this.data.record;
   readonly review = inject(TaskReviewStore);
-  readonly checkinsRequired = computed(() => resolveSetup(this.programs.program()?.setup).checkins === 'required');
+  readonly checkinsRequired = computed(() => this.setup().checkins === 'required');
   readonly name = `${this.record.firstName} ${this.record.lastName}`.trim();
   readonly initials = initialsOf(this.record.firstName, this.record.lastName);
   readonly payment = computed(() => {
