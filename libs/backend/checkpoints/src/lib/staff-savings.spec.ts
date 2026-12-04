@@ -50,14 +50,17 @@ describe('Staff-entered savings', () => {
     expect(service.reject).toHaveBeenCalledWith('month-1');
   });
 
-  it('only corrects amounts on approved months', async () => {
+  it('lets staff enter an amount without an approved statement', async () => {
     service.findOne.mockResolvedValue({ id: 'month-1', programId: 'program-1', savedMoney: null });
-    await expect(
-      controller.updateSavings(request('Administrator'), 'month-1', { savedMoney: 90 }),
-    ).rejects.toBeInstanceOf(BadRequestException);
-    service.findOne.mockResolvedValue({ id: 'month-1', programId: 'program-1', savedMoney: 180 });
     await controller.updateSavings(request('Administrator'), 'month-1', { savedMoney: 90 });
     expect(service.updateSavings).toHaveBeenCalledWith('month-1', 90, 'staff-1');
+  });
+
+  it('keeps entering amounts to staff of the same partner', async () => {
+    service.findOne.mockResolvedValue({ id: 'month-1', programId: 'program-1', savedMoney: null });
+    const outsider = { user: { id: 'staff-2', role: 'Partner_Staff', partnerId: 'partner-2' } } as StaffRequest;
+    await expect(controller.updateSavings(outsider, 'month-1', { savedMoney: 90 })).rejects.toThrow();
+    expect(service.updateSavings).not.toHaveBeenCalled();
   });
 
   it('stops participants from setting their own amount through other updates', async () => {

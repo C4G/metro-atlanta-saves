@@ -194,11 +194,35 @@ describe('TaskReviewStore savings review', () => {
   });
 
   it('keeps the month waiting and shows the reason when saving fails', () => {
-    store.reviewSavings({ action: 'edit', checkpointId: 'month-2', savedMoney: 90 });
+    store.reviewSavings({ action: 'edit', checkpointId: 'month-2', userId: 'person-1', month: 2, savedMoney: 90 });
     http
       .expectOne('/api/checkpoints/month-2/savings')
-      .flush({ message: ['Approve the statement for this month first.'] }, { status: 400, statusText: 'Bad Request' });
-    expect(store.savingsError()).toBe('Approve the statement for this month first.');
+      .flush({ message: ['Something went wrong.'] }, { status: 400, statusText: 'Bad Request' });
+    expect(store.savingsError()).toBe('Something went wrong.');
     expect(store.statementsWaitingTotal()).toBe(1);
+  });
+
+  it('creates the month first when staff enter an amount before any statement', () => {
+    store.reviewSavings({ action: 'edit', checkpointId: null, userId: 'person-1', month: 3, savedMoney: 120 });
+    expect(store.savingsSaving()).toBe('person-1:3');
+    http
+      .expectOne('/api/checkpoints/program/program-1/user/person-1/month/Month%203/receipt-checkpoint')
+      .flush({ ...month, id: 'month-3', name: 'Month 3', reportedSavedMoney: null, images: [] });
+    const request = http.expectOne('/api/checkpoints/month-3/savings');
+    expect(request.request.body).toEqual({ savedMoney: 120 });
+    request.flush({
+      ...month,
+      id: 'month-3',
+      name: 'Month 3',
+      reportedSavedMoney: null,
+      savedMoney: 120,
+      savingsConfirmedAt: '2027-05-03T15:00:00.000Z',
+      savingsConfirmedBy: { firstName: 'Dana', lastName: 'Brooks' },
+      images: [],
+    });
+    const added = store.data()?.participants[0].checkpoints.find(({ id }) => id === 'month-3');
+    expect(added?.savedMoney).toBe(120);
+    expect(store.data()?.participants[0].checkpoints).toHaveLength(2);
+    expect(store.savingsSaving()).toBeNull();
   });
 });

@@ -69,6 +69,7 @@ describe('SavingsReviewComponent', () => {
 
   it('starts from the amount the participant entered and approves with what staff confirm', () => {
     const { element, button, type } = render({
+      id: 'person-1',
       name: 'Maya Johnson',
       month: 2,
       savings: 'waiting',
@@ -86,6 +87,7 @@ describe('SavingsReviewComponent', () => {
 
   it('explains a bad amount instead of saving it', () => {
     const { fixture, element, button, type } = render({
+      id: 'person-1',
       name: 'Maya Johnson',
       month: 2,
       savings: 'waiting',
@@ -100,6 +102,7 @@ describe('SavingsReviewComponent', () => {
 
   it('asks before sending a statement back', () => {
     const { fixture, element, button } = render({
+      id: 'person-1',
       name: 'Maya Johnson',
       month: 2,
       savings: 'waiting',
@@ -115,6 +118,7 @@ describe('SavingsReviewComponent', () => {
 
   it('shows who confirmed an amount and lets staff change it', () => {
     const { fixture, element, button, type } = render({
+      id: 'person-1',
       name: 'Maya Johnson',
       month: 2,
       savings: 'confirmed',
@@ -132,7 +136,41 @@ describe('SavingsReviewComponent', () => {
     type('175.25');
     button('Save amount')?.click();
     expect(reviewSavings).toHaveBeenCalledWith(
-      expect.objectContaining({ action: 'edit', checkpointId: 'month-2', savedMoney: 175.25 }),
+      expect.objectContaining({ action: 'edit', checkpointId: 'month-2', userId: 'person-1', savedMoney: 175.25 }),
+    );
+  });
+
+  it('lets staff enter an amount when there is no statement yet', () => {
+    const { element, button, type } = render({
+      id: 'person-1',
+      name: 'Maya Johnson',
+      month: 3,
+      savings: 'none',
+      checkpoint: null,
+    });
+    expect(element.textContent).toContain('You can still enter the amount');
+    expect(button('Not accepted')).toBeUndefined();
+    type('95');
+    button('Save amount')?.click();
+    expect(reviewSavings).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'edit', checkpointId: null, userId: 'person-1', month: 3, savedMoney: 95 }),
+    );
+  });
+
+  it('lets staff enter an amount after sending the statement back', () => {
+    const { element, button, type } = render({
+      id: 'person-1',
+      name: 'Maya Johnson',
+      month: 2,
+      savings: 'rejected',
+      checkpoint: checkpoint({ reportedSavedMoney: 200, savingsRejectedAt: new Date('2027-04-03T15:00:00Z') }),
+    });
+    expect((element.querySelector('input') as HTMLInputElement).value).toBe('');
+    expect(element.textContent).toContain('The statement was not accepted. You can still enter the amount.');
+    type('60');
+    button('Save amount')?.click();
+    expect(reviewSavings).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'edit', checkpointId: 'month-2', savedMoney: 60 }),
     );
   });
 });

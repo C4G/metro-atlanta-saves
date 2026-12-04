@@ -13,7 +13,7 @@ import {
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { exhaustMap, filter, map, mergeMap, Observable, pipe, switchMap, tap } from 'rxjs';
+import { exhaustMap, filter, map, mergeMap, Observable, of, pipe, switchMap, tap } from 'rxjs';
 import { monthOfProgram } from './program-month';
 
 const baseUrl = '/api/users-on-programs/program';
@@ -42,8 +42,11 @@ export type ParticipantMonth = {
 
 export type SavingsReview =
   | { action: 'approve'; checkpointId: string; savedMoney: number }
-  | { action: 'edit'; checkpointId: string; savedMoney: number }
+  | { action: 'edit'; checkpointId: string | null; userId: string; month: number; savedMoney: number }
   | { action: 'reject'; checkpointId: string };
+
+export const savingsKey = (checkpointId: string | null | undefined, userId: string, month: number) =>
+  checkpointId ?? `${userId}:${month}`;
 
 export type MonthSummary = ProgramMonth & {
   taskCount: number;
@@ -452,42 +455,82 @@ export const TaskReviewStore = signalStore(
     reviewSavings: rxMethod<SavingsReview & { onSaved?: () => void }>(
       pipe(
         filter(() => !store.savingsSaving()),
-        tap(({ checkpointId }) => patchState(store, { savingsSaving: checkpointId, savingsError: '' })),
+        tap((review) =>
+          patchState(store, {
+            savingsSaving:
+              review.action === 'edit'
+                ? savingsKey(review.checkpointId, review.userId, review.month)
+                : review.checkpointId,
+            savingsError: '',
+          }),
+        ),
         exhaustMap(({ onSaved, ...review }) => {
-          const url = `/api/checkpoints/${review.checkpointId}`;
+          const programId = store.programId();
           const request: Observable<TaskReviewCheckpoint> =
             review.action === 'reject'
-              ? http.post<TaskReviewCheckpoint>(`${url}/reject`, {})
+              ? http.post<TaskReviewCheckpoint>(`/api/checkpoints/${review.checkpointId}/reject`, {})
               : review.action === 'approve'
-                ? http.post<TaskReviewCheckpoint>(`${url}/approve`, { savedMoney: review.savedMoney })
-                : http.put<TaskReviewCheckpoint>(`${url}/savings`, { savedMoney: review.savedMoney });
+                ? http.post<TaskReviewCheckpoint>(`/api/checkpoints/${review.checkpointId}/approve`, {
+                    savedMoney: review.savedMoney,
+                  })
+                : (review.checkpointId
+                    ? of({ id: review.checkpointId })
+                    : http.post<TaskReviewCheckpoint>(
+                        `/api/checkpoints/program/${programId}/user/${review.userId}/month/${encodeURIComponent(`Month ${review.month}`)}/receipt-checkpoint`,
+                        {},
+                      )
+                  ).pipe(
+                    switchMap(({ id }) =>
+                      http.put<TaskReviewCheckpoint>(`/api/checkpoints/${id}/savings`, {
+                        savedMoney: review.savedMoney,
+                      }),
+                    ),
+                  );
           return request.pipe(
             tapResponse({
               next: (saved) => {
+                if (store.programId() !== programId) return;
+                const userId = review.action === 'edit' ? review.userId : null;
                 patchState(store, (state) => ({
                   data: state.data
                     ? {
                         ...state.data,
-                        participants: state.data.participants.map((person) => ({
-                          ...person,
-                          checkpoints: person.checkpoints.map((entry) =>
-                            entry.id !== saved.id
-                              ? entry
-                              : {
-                                  ...entry,
-                                  savedMoney: saved.savedMoney,
-                                  savingsConfirmedAt: saved.savingsConfirmedAt,
-                                  savingsRejectedAt: saved.savingsRejectedAt,
+                        participants: state.data.participants.map((person) => {
+                          const known = person.checkpoints.some(({ id }) => id === saved.id);
+                          if (!known && person.id === userId) {
+                            return {
+                              ...person,
+                              checkpoints: [
+                                {
+                                  ...saved,
                                   savingsConfirmedBy: saved.savingsConfirmedBy ?? null,
-                                  images: entry.images.map((image) => ({
-                                    ...image,
-                                    imageVerified:
-                                      saved.images.find(({ id }) => id === image.id)?.imageVerified ??
-                                      image.imageVerified,
-                                  })),
+                                  images: saved.images ?? [],
                                 },
-                          ),
-                        })),
+                                ...person.checkpoints,
+                              ],
+                            };
+                          }
+                          return {
+                            ...person,
+                            checkpoints: person.checkpoints.map((entry) =>
+                              entry.id !== saved.id
+                                ? entry
+                                : {
+                                    ...entry,
+                                    savedMoney: saved.savedMoney,
+                                    savingsConfirmedAt: saved.savingsConfirmedAt,
+                                    savingsRejectedAt: saved.savingsRejectedAt,
+                                    savingsConfirmedBy: saved.savingsConfirmedBy ?? null,
+                                    images: entry.images.map((image) => ({
+                                      ...image,
+                                      imageVerified:
+                                        saved.images?.find(({ id }) => id === image.id)?.imageVerified ??
+                                        image.imageVerified,
+                                    })),
+                                  },
+                            ),
+                          };
+                        }),
                       }
                     : null,
                 }));

@@ -2,11 +2,12 @@ import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { SpinnerComponent } from '@mas/frontend-shared-components';
-import { TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { savingsKey, TaskReviewStore } from '@mas/frontend-shared-data-access';
 import { SAVINGS_REVIEW_LABELS, SavingsReviewState, TaskReviewCheckpoint } from '@mas/models';
 import { CONTROL_SM, CONTROL_SOLID_SM, FIELD, LABEL, PILLS } from '../ui/staff-ui';
 
 export type SavingsReviewEntry = {
+  id: string;
   name: string;
   month: number;
   checkpoint: TaskReviewCheckpoint | null;
@@ -58,7 +59,8 @@ export const parseAmount = (value: string): number | null => {
             Change amount
           </button>
         </div>
-      } @else if (state === 'waiting' || editing()) {
+      } @else {
+        @let approving = mode() === 'approve';
         <form class="flex flex-col gap-2" (submit)="$event.preventDefault(); save()">
           <label [for]="inputId()" [class]="labelClass">Amount saved this month</label>
           <span class="relative block">
@@ -83,17 +85,21 @@ export const parseAmount = (value: string): number | null => {
           <p [id]="inputId() + '-hint'" class="text-xs text-ink-muted">
             @if (problem(); as message) {
               <span class="font-bold text-danger" role="alert">{{ message }}</span>
-            } @else if (!editing() && reported() !== null) {
+            } @else if (approving && reported() !== null) {
               {{ entry().name }} entered {{ reported() | currency }} before staff entered amounts. Check it against the
               statement.
-            } @else {
+            } @else if (editing() || approving) {
               Enter the amount shown on the statement.
+            } @else if (state === 'rejected') {
+              The statement was not accepted. You can still enter the amount.
+            } @else {
+              No statement yet. You can still enter the amount, or upload a statement below.
             }
           </p>
           <div class="flex flex-wrap justify-end gap-2">
             @if (editing()) {
               <button type="button" [class]="controlSmClass" (click)="editing.set(false)">Cancel</button>
-            } @else {
+            } @else if (approving) {
               <button
                 type="button"
                 [class]="controlSmClass"
@@ -109,10 +115,10 @@ export const parseAmount = (value: string): number | null => {
               @if (saving()) {
                 <mas-spinner />
               }
-              {{ editing() ? 'Save amount' : 'Approve and save' }}
+              {{ approving ? 'Approve and save' : 'Save amount' }}
             </button>
           </div>
-          @if (confirmingReject() && !editing()) {
+          @if (confirmingReject() && approving) {
             <div
               id="savings-reject-confirm"
               class="flex flex-col gap-2 rounded-xl border border-warn-ink/40 bg-warn-soft p-3 text-sm text-warn-ink"
@@ -120,8 +126,8 @@ export const parseAmount = (value: string): number | null => {
             >
               <p>
                 <b>Send the statement back?</b>
-                {{ entry().name }} gets an email asking for a new one, and no amount is saved for Month
-                {{ entry().month }}.
+                {{ entry().name }} gets an email asking for a new one. You can still enter the amount for Month
+                {{ entry().month }} afterwards.
               </p>
               <div class="flex flex-wrap justify-end gap-2">
                 <button type="button" [class]="controlSmClass" (click)="confirmingReject.set(false)">Keep it</button>
@@ -132,14 +138,6 @@ export const parseAmount = (value: string): number | null => {
             </div>
           }
         </form>
-      } @else if (state === 'rejected') {
-        <p class="text-sm text-ink-muted">
-          The statement was not accepted. The amount can be entered once {{ entry().name }} uploads a new one.
-        </p>
-      } @else {
-        <p class="text-sm text-ink-muted">
-          No statement yet. Enter the amount after {{ entry().name }} uploads one, or upload it below.
-        </p>
       }
 
       @if (store.savingsError() && store.savingsSaving() === null && touched()) {
@@ -165,19 +163,22 @@ export class SavingsReviewComponent {
   readonly confirmingReject = signal(false);
   readonly reported = computed(() => this.entry().checkpoint?.reportedSavedMoney ?? null);
   readonly inputId = computed(() => `savings-${this.entry().checkpoint?.id ?? 'none'}-${this.entry().month}`);
+  readonly mode = computed(() => (this.entry().savings === 'waiting' && !this.editing() ? 'approve' : 'enter'));
   readonly saving = computed(() => {
-    const id = this.entry().checkpoint?.id;
-    return !!id && this.store.savingsSaving() === id;
+    const { checkpoint, id, month } = this.entry();
+    return this.store.savingsSaving() === savingsKey(checkpoint?.id, id, month);
   });
 
   private readonly resetEffect = effect(() => {
-    const checkpoint = this.entry().checkpoint;
+    const { checkpoint, savings } = this.entry();
     untracked(() => {
       this.editing.set(false);
       this.problem.set('');
       this.touched.set(false);
       this.confirmingReject.set(false);
-      this.draft.set(checkpoint?.reportedSavedMoney != null ? String(checkpoint.reportedSavedMoney) : '');
+      this.draft.set(
+        savings === 'waiting' && checkpoint?.reportedSavedMoney != null ? String(checkpoint.reportedSavedMoney) : '',
+      );
     });
   });
 
@@ -193,19 +194,25 @@ export class SavingsReviewComponent {
   }
 
   save(): void {
-    const checkpointId = this.entry().checkpoint?.id;
-    if (!checkpointId) return;
+    const { checkpoint, id: userId, month } = this.entry();
     const savedMoney = parseAmount(this.draft());
     if (savedMoney === null) {
       this.problem.set('Enter an amount of 0 or more, with up to two decimal places.');
       return;
     }
+    const onSaved = () => this.editing.set(false);
     this.touched.set(true);
+    if (this.mode() === 'approve' && checkpoint) {
+      this.store.reviewSavings({ action: 'approve', checkpointId: checkpoint.id, savedMoney, onSaved });
+      return;
+    }
     this.store.reviewSavings({
-      action: this.editing() ? 'edit' : 'approve',
-      checkpointId,
+      action: 'edit',
+      checkpointId: checkpoint?.id ?? null,
+      userId,
+      month,
       savedMoney,
-      onSaved: () => this.editing.set(false),
+      onSaved,
     });
   }
 
