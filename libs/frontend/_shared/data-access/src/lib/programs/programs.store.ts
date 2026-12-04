@@ -9,6 +9,17 @@ import { patchState, signalStore, withComputed, withMethods, withState } from '@
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import type { CheckpointName, Enrollment, Program } from '@mas/prisma-client/browser';
 import { MonthDates, ProgramSetup } from '@mas/models';
+import {
+  EMPTY_PROGRAM_FILTERS,
+  matchesProgramFilters,
+  programFilterChips,
+  programFilterCount,
+  ProgramFilterKey,
+  ProgramFilterOptions,
+  programFilterOptions,
+  ProgramFilters,
+  withProgramFilter,
+} from './program-filters';
 import { debounceTime, distinctUntilChanged, exhaustMap, pipe, switchMap } from 'rxjs';
 
 export type NewProgram = {
@@ -71,6 +82,10 @@ export type DirectoryGroup = {
   query: string;
   total: number;
   cards: DirectoryCard[];
+  filters: ProgramFilters;
+  filterCount: number;
+  filterChips: { key: ProgramFilterKey; label: string }[];
+  filterOptions: ProgramFilterOptions;
 };
 
 export const DIRECTORY_SECTIONS: { key: DirectorySection; title: string; label: string; emptyText: string }[] = [
@@ -123,6 +138,7 @@ type ProgramsState = {
   usersPrograms: (Program & { isTemplate?: boolean })[];
   checkpointNames: CheckpointName[];
   directoryQueries: Record<DirectorySection, string>;
+  directoryFilters: Record<DirectorySection, ProgramFilters>;
 };
 
 type SubmitEnroll = Omit<Enrollment, 'id' | 'createdAt' | 'updatedAt'>;
@@ -143,6 +159,12 @@ const initialState: ProgramsState = {
   usersPrograms: [],
   checkpointNames: [],
   directoryQueries: { active: '', upcoming: '', inactive: '', template: '' },
+  directoryFilters: {
+    active: EMPTY_PROGRAM_FILTERS,
+    upcoming: EMPTY_PROGRAM_FILTERS,
+    inactive: EMPTY_PROGRAM_FILTERS,
+    template: EMPTY_PROGRAM_FILTERS,
+  },
 };
 
 const BASE_URL = '/api/programs';
@@ -151,25 +173,35 @@ export const ProgramsStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
   withComputed(
-    ({ program, programs, usersPrograms, upcomingPrograms, directoryQueries }, locale = inject(LOCALE_ID)) => ({
+    (
+      { program, programs, usersPrograms, upcomingPrograms, directoryQueries, directoryFilters },
+      locale = inject(LOCALE_ID),
+    ) => ({
       programName: computed(() => program()?.name ?? 'this program'),
       directoryGroups: computed<DirectoryGroup[]>(() => {
         const now = new Date();
         const queries = directoryQueries();
+        const filters = directoryFilters();
         const sorted = [...programs()].sort(
           (a, b) => new Date(a.startDate ?? 0).getTime() - new Date(b.startDate ?? 0).getTime(),
         );
         return DIRECTORY_SECTIONS.map(({ key, title, label, emptyText }) => {
           const inSection = sorted.filter((entry) => directorySectionFor(entry, now) === key);
           const ordered = key === 'inactive' ? [...inSection].reverse() : inSection;
+          const options = programFilterOptions(inSection);
           return {
             key,
             title,
             emptyText,
             query: queries[key],
             total: inSection.length,
+            filters: filters[key],
+            filterCount: programFilterCount(filters[key]),
+            filterChips: programFilterChips(filters[key], options),
+            filterOptions: options,
             cards: ordered
               .filter((entry) => matchesDirectoryQuery(entry, queries[key]))
+              .filter((entry) => matchesProgramFilters(entry, filters[key]))
               .map((entry) => ({
                 program: entry,
                 label,
@@ -241,7 +273,23 @@ export const ProgramsStore = signalStore(
         patchState(store, (state) => ({ directoryQueries: { ...state.directoryQueries, [section]: query } }));
       },
       clearDirectoryQueries: () => {
-        patchState(store, { directoryQueries: initialState.directoryQueries });
+        patchState(store, {
+          directoryQueries: initialState.directoryQueries,
+          directoryFilters: initialState.directoryFilters,
+        });
+      },
+      setDirectoryFilter: (section: DirectorySection, key: ProgramFilterKey, value: string) => {
+        patchState(store, (state) => ({
+          directoryFilters: {
+            ...state.directoryFilters,
+            [section]: withProgramFilter(state.directoryFilters[section], key, value),
+          },
+        }));
+      },
+      clearDirectoryFilters: (section: DirectorySection) => {
+        patchState(store, (state) => ({
+          directoryFilters: { ...state.directoryFilters, [section]: EMPTY_PROGRAM_FILTERS },
+        }));
       },
       clearUserPrograms: () => {
         patchState(store, (state) => ({ ...state, usersPrograms: [] }));

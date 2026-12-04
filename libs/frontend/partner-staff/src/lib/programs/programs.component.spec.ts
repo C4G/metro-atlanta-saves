@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { AuthStore } from '@mas/frontend-shared-auth';
-import { ProgramsStore } from '@mas/frontend-shared-data-access';
+import { EMPTY_PROGRAM_FILTERS, ProgramsStore } from '@mas/frontend-shared-data-access';
 
 import ProgramsComponent from './programs.component';
 
@@ -34,6 +34,17 @@ describe('ProgramsComponent', () => {
     query,
     total: cards.length,
     cards,
+    filters: EMPTY_PROGRAM_FILTERS,
+    filterCount: 0,
+    filterChips: [] as { key: string; label: string }[],
+    filterOptions: {
+      partners: [
+        { value: 'partner-1', label: 'Frontline Housing' },
+        { value: 'partner-2', label: 'Westside Credit Union' },
+      ],
+      years: [{ value: '2027', label: '2027' }],
+      templates: [] as { value: string; label: string }[],
+    },
   });
   const directoryGroups = signal([
     group('active', 'Active programs', [card(program('program-1', 'Financial Foundations'), 'Active')]),
@@ -45,12 +56,16 @@ describe('ProgramsComponent', () => {
   const getPrograms = jest.fn();
   const setDirectoryQuery = jest.fn();
   const clearDirectoryQueries = jest.fn();
+  const setDirectoryFilter = jest.fn();
+  const clearDirectoryFilters = jest.fn();
   const open = jest.fn();
   const isAdmin = signal(false);
 
   beforeEach(() => {
     isAdmin.set(false);
-    [getPrograms, setDirectoryQuery, clearDirectoryQueries, open].forEach((fn) => fn.mockClear());
+    [getPrograms, setDirectoryQuery, clearDirectoryQueries, setDirectoryFilter, clearDirectoryFilters, open].forEach(
+      (fn) => fn.mockClear(),
+    );
 
     TestBed.configureTestingModule({
       imports: [ProgramsComponent],
@@ -68,6 +83,8 @@ describe('ProgramsComponent', () => {
             directoryGroups,
             getPrograms,
             setDirectoryQuery,
+            setDirectoryFilter,
+            clearDirectoryFilters,
           },
         },
         { provide: MatDialog, useValue: { open } },
@@ -117,6 +134,29 @@ describe('ProgramsComponent', () => {
     input.dispatchEvent(new Event('input'));
 
     expect(setDirectoryQuery).toHaveBeenCalledWith('inactive', 'homebuyer');
+  });
+
+  it('filters a panel, showing partner only to admins', () => {
+    const fixture = TestBed.createComponent(ProgramsComponent);
+    fixture.detectChanges();
+    const toggle = () =>
+      (panels(fixture)[0].querySelector('button[aria-label="Filter active programs"]') as HTMLButtonElement).click();
+    toggle();
+    fixture.detectChanges();
+    const labels = () =>
+      Array.from(panels(fixture)[0].querySelectorAll('#filters-active label')).map((label) =>
+        label.textContent?.trim(),
+      );
+    expect(labels()).toEqual(['Start year', 'Savings type', 'Credit score']);
+
+    const year = panels(fixture)[0].querySelector('#active-filter-year') as HTMLSelectElement;
+    year.value = '2027';
+    year.dispatchEvent(new Event('change'));
+    expect(setDirectoryFilter).toHaveBeenCalledWith('active', 'year', '2027');
+
+    isAdmin.set(true);
+    fixture.detectChanges();
+    expect(labels()[0]).toBe('Partner');
   });
 
   it('opens programs from their cards', () => {

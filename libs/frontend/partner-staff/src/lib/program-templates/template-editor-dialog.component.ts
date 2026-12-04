@@ -145,7 +145,12 @@ export const fitToMonths = (draft: TemplateDraft, months: number): TemplateDraft
             <p class="text-xs text-ink-muted">Programs made from this template choose their own partner.</p>
           }
           @case ('plan') {
-            <mas-template-plan [months]="draft().months" [value]="plan()" (valueChange)="patch($event)" />
+            <mas-template-plan
+              [months]="draft().months"
+              [dates]="monthDates()"
+              [value]="plan()"
+              (valueChange)="patch($event)"
+            />
           }
         }
         @if (problem() || templates.error()) {
@@ -187,6 +192,7 @@ export class TemplateEditorDialogComponent {
     customDates: this.draft().monthDates,
   }));
   readonly datesProblem = computed(() => programDatesProblem(this.dates()));
+  readonly monthDates = computed(() => (this.datesProblem() ? [] : programDatesFor(this.dates())));
   readonly problem = computed(() =>
     !this.showProblem()
       ? ''

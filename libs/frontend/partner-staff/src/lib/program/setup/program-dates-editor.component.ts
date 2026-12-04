@@ -2,9 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID,
 import { MatIcon } from '@angular/material/icon';
 import { DateInputComponent } from '@mas/frontend-shared-components';
 import { daysBetween, MonthDates, monthDatesFor, monthDatesProblem, shiftMonthDates } from '@mas/models';
+import { FieldHelpComponent } from '../ui/field-help.component';
 import { LABEL } from '../ui/staff-ui';
 import { MonthDatesEditorComponent, shortDate } from './month-dates-editor.component';
-import { SETUP_ICON, SETUP_ROW, SETUP_TITLE, SETUP_WHY } from './setup-editor.component';
+import { SETUP_ICON, SETUP_ROW, SETUP_TITLE } from './setup-editor.component';
 
 export type ProgramDates = { startDate: string; months: number; customDates: MonthDates[] | null };
 
@@ -29,7 +30,7 @@ export const withStartDate = (dates: ProgramDates, startDate: string): ProgramDa
 
 @Component({
   selector: 'mas-program-dates-editor',
-  imports: [DateInputComponent, MatIcon, MonthDatesEditorComponent],
+  imports: [DateInputComponent, FieldHelpComponent, MatIcon, MonthDatesEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div [class]="rowClass">
@@ -37,8 +38,8 @@ export const withStartDate = (dates: ProgramDates, startDate: string): ProgramDa
         <p [class]="titleClass">
           <mat-icon [class]="iconClass" aria-hidden="true">calendar_month</mat-icon>
           Start date and length
+          <mas-field-help label="Start date and length" [text]="hint()" />
         </p>
-        <p [class]="whyClass">{{ hint() }}</p>
       </div>
       <div class="flex min-w-0 flex-col gap-3">
         <div class="grid gap-3 sm:grid-cols-2">
@@ -112,7 +113,6 @@ export class ProgramDatesEditorComponent {
   readonly rowClass = SETUP_ROW.replace(' first:border-t-0', '');
   readonly titleClass = SETUP_TITLE;
   readonly iconClass = SETUP_ICON;
-  readonly whyClass = SETUP_WHY;
   readonly labelClass = LABEL;
 
   readonly dates = computed(() => programDatesFor(this.value()));

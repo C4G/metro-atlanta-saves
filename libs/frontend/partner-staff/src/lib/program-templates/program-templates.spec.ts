@@ -1,6 +1,14 @@
 import { DEFAULT_PROGRAM_SETUP, ProgramTemplateView } from '@mas/models';
 import { emptyTemplateDraft, fitToMonths } from './template-editor-dialog.component';
-import { blankSession, dueDayLabel, sessionProblem, templateSessionMeta } from './template-plan.component';
+import {
+  blankSession,
+  dueDayLabel,
+  sessionDateIso,
+  sessionDateRange,
+  sessionDayFor,
+  sessionProblem,
+  templateSessionMeta,
+} from './template-plan.component';
 import { templateChips, templateCounts } from './program-templates.component';
 
 const template: ProgramTemplateView = {
@@ -63,5 +71,18 @@ describe('program templates', () => {
     expect(sessionProblem({ ...session, link: 'zoom.us' })).toBe('Online links start with https://');
     expect(sessionProblem({ ...session, endTime: '17:00' })).toBe('The session has to end after it starts.');
     expect(dueDayLabel(null)).toBe('No due date');
+  });
+
+  it('turns a picked date into a day of the program month and back', () => {
+    const dates = [
+      { start: '2027-03-01', end: '2027-04-15' },
+      { start: '2027-04-16', end: '2027-05-15' },
+    ];
+    expect(sessionDateRange(dates, 1)).toEqual({ min: '2027-03-01', max: '2027-03-31' });
+    expect(sessionDateRange(dates, 2)).toEqual({ min: '2027-04-16', max: '2027-05-15' });
+    expect(sessionDayFor(dates, 2, '2027-04-18')).toBe(3);
+    expect(sessionDateIso(dates, 2, 3)).toBe('2027-04-18');
+    expect(sessionDateRange([], 1)).toBeNull();
+    expect(templateSessionMeta({ ...blankSession(2), day: 3 }, 'Apr 18, 2027')).toContain('Apr 18, 2027');
   });
 });
