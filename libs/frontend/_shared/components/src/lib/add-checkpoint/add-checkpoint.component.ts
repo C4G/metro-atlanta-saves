@@ -46,11 +46,13 @@ import { Checkpoint } from '@mas/prisma-client/browser';
               <mat-error>Name is required.</mat-error>
             }
           </mat-form-field>
-          <mat-form-field>
-            <mat-label>Saved Money</mat-label>
-            <input matInput formControlName="savedMoney" cdkFocusInitial type="number" />
-            <mat-icon matPrefix>attach_money</mat-icon>
-          </mat-form-field>
+          @if (authStore.isStaff()) {
+            <mat-form-field>
+              <mat-label>Saved money</mat-label>
+              <input matInput formControlName="savedMoney" cdkFocusInitial type="number" />
+              <mat-icon matPrefix>attach_money</mat-icon>
+            </mat-form-field>
+          }
           <mat-form-field>
             <mat-label>Credit Score</mat-label>
             <input matInput formControlName="creditScore" type="number" />
@@ -74,7 +76,7 @@ import { Checkpoint } from '@mas/prisma-client/browser';
 export class AddCheckpointComponent {
   private fb = inject(NonNullableFormBuilder);
   private checkpointStore = inject(CheckpointsStore);
-  private authStore = inject(AuthStore);
+  readonly authStore = inject(AuthStore);
   private usersOnProgramsStore = inject(UsersOnProgramsStore);
   checkpointNamesStore = inject(CheckpointNamesStore);
   data = inject<{ checkpoint: Checkpoint | null; programId: string | null } | null>(MAT_DIALOG_DATA);
@@ -99,16 +101,19 @@ export class AddCheckpointComponent {
       return;
     }
 
+    const { savedMoney, ...rest } = this.checkpointForm.getRawValue();
+    const values = this.authStore.isStaff() ? { ...rest, savedMoney } : rest;
+
     if (this.data?.checkpoint) {
       this.checkpointStore.patchCheckpoint({
         id: this.data.checkpoint.id,
-        ...this.checkpointForm.getRawValue(),
+        ...values,
       });
 
       return;
     }
 
-    const addCheckpointData = this.checkpointForm.getRawValue();
+    const addCheckpointData = values;
 
     this.checkpointStore.addCheckpoint({
       checkpointData: addCheckpointData,

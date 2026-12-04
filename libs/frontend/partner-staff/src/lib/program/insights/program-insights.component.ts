@@ -115,8 +115,18 @@ export const CHANGE_BADGES = {
         <div class="grid grid-cols-[minmax(0,1fr)] items-stretch gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           @let savings = insights.savingsByMonth();
           <mas-section-panel heading="Program savings by month" headingId="savings-heading">
-            <span panelActions class="rounded-full bg-brand-soft/80 px-2.5 py-0.5 text-xs font-bold text-brand-strong">
-              Total {{ savings.total }}
+            <span panelActions class="flex flex-wrap items-center gap-2">
+              @if (review.statementsWaitingTotal(); as waiting) {
+                <span
+                  class="rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink"
+                  [title]="'Amounts count once staff approve the statement'"
+                >
+                  {{ waiting }} {{ waiting === 1 ? 'statement' : 'statements' }} waiting
+                </span>
+              }
+              <span class="rounded-full bg-brand-soft/80 px-2.5 py-0.5 text-xs font-bold text-brand-strong">
+                Total {{ savings.total }}
+              </span>
             </span>
             @if (savings.bars.length) {
               <ol class="flex h-56 items-end gap-1.5 px-4 pb-4 pt-6 sm:px-5" aria-label="Savings for each month">

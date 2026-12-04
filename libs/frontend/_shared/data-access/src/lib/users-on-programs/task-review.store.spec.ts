@@ -125,3 +125,104 @@ describe('TaskReviewStore', () => {
     expect(store.data()).toBeNull();
   });
 });
+
+describe('TaskReviewStore savings review', () => {
+  let store: InstanceType<typeof TaskReviewStore>;
+  let http: HttpTestingController;
+  const image = { id: 'img-1', name: 'statement.jpg', type: 'image/jpeg', imageVerified: false, createdAt: '' };
+  const month = {
+    id: 'month-2',
+    name: 'Month 2',
+    savedMoney: null,
+    reportedSavedMoney: 200,
+    savingsConfirmedAt: null,
+    savingsRejectedAt: null,
+    savingsConfirmedBy: null,
+    creditScore: null,
+    application: null,
+    updatedAt: '',
+    images: [image],
+  };
+  const data = {
+    months: [{ name: 'Month 2', number: 2 }],
+    requirements: [],
+    participants: [
+      {
+        id: 'person-1',
+        firstName: 'Maya',
+        lastName: 'Johnson',
+        email: 'm@example.com',
+        requirementStatus: [],
+        completions: [],
+        checkpoints: [month],
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [TaskReviewStore, provideHttpClient(), provideHttpClientTesting()] });
+    store = TestBed.inject(TaskReviewStore);
+    http = TestBed.inject(HttpTestingController);
+    store.load('program-1');
+    http.expectOne('/api/users-on-programs/program/program-1/task-review').flush(data);
+  });
+  afterEach(() => {
+    http.verify();
+    TestBed.resetTestingModule();
+  });
+
+  it('counts statements waiting and approves one with the amount staff entered', () => {
+    expect(store.statementsWaitingTotal()).toBe(1);
+    const onSaved = jest.fn();
+    store.reviewSavings({ action: 'approve', checkpointId: 'month-2', savedMoney: 180, onSaved });
+    const request = http.expectOne('/api/checkpoints/month-2/approve');
+    expect(request.request.body).toEqual({ savedMoney: 180 });
+    request.flush({
+      ...month,
+      savedMoney: 180,
+      savingsConfirmedAt: '2027-04-03T15:00:00.000Z',
+      savingsConfirmedBy: { firstName: 'Dana', lastName: 'Brooks' },
+      images: [{ ...image, imageVerified: true }],
+    });
+    const saved = store.data()?.participants[0].checkpoints[0];
+    expect(saved?.savedMoney).toBe(180);
+    expect(saved?.savingsConfirmedBy?.firstName).toBe('Dana');
+    expect(saved?.images[0].imageVerified).toBe(true);
+    expect(store.statementsWaitingTotal()).toBe(0);
+    expect(onSaved).toHaveBeenCalled();
+    expect(store.savingsSaving()).toBeNull();
+  });
+
+  it('keeps the month waiting and shows the reason when saving fails', () => {
+    store.reviewSavings({ action: 'edit', checkpointId: 'month-2', userId: 'person-1', month: 2, savedMoney: 90 });
+    http
+      .expectOne('/api/checkpoints/month-2/savings')
+      .flush({ message: ['Something went wrong.'] }, { status: 400, statusText: 'Bad Request' });
+    expect(store.savingsError()).toBe('Something went wrong.');
+    expect(store.statementsWaitingTotal()).toBe(1);
+  });
+
+  it('creates the month first when staff enter an amount before any statement', () => {
+    store.reviewSavings({ action: 'edit', checkpointId: null, userId: 'person-1', month: 3, savedMoney: 120 });
+    expect(store.savingsSaving()).toBe('person-1:3');
+    http
+      .expectOne('/api/checkpoints/program/program-1/user/person-1/month/Month%203/receipt-checkpoint')
+      .flush({ ...month, id: 'month-3', name: 'Month 3', reportedSavedMoney: null, images: [] });
+    const request = http.expectOne('/api/checkpoints/month-3/savings');
+    expect(request.request.body).toEqual({ savedMoney: 120 });
+    request.flush({
+      ...month,
+      id: 'month-3',
+      name: 'Month 3',
+      reportedSavedMoney: null,
+      savedMoney: 120,
+      savingsConfirmedAt: '2027-05-03T15:00:00.000Z',
+      savingsConfirmedBy: { firstName: 'Dana', lastName: 'Brooks' },
+      images: [],
+    });
+    const added = store.data()?.participants[0].checkpoints.find(({ id }) => id === 'month-3');
+    expect(added?.savedMoney).toBe(120);
+    expect(store.data()?.participants[0].checkpoints).toHaveLength(2);
+    expect(store.savingsSaving()).toBeNull();
+  });
+});

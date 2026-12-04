@@ -12,7 +12,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
@@ -86,6 +86,7 @@ const FIELD_CLASS =
 @Component({
   selector: 'mas-progress',
   imports: [
+    CurrencyPipe,
     LoaderComponent,
     MatIcon,
     NextSessionBannerComponent,
@@ -417,32 +418,39 @@ const FIELD_CLASS =
                     <fieldset [disabled]="progressStore.saving() || month.verified" class="grid gap-3">
                       <div class="grid gap-3" [class.grid-cols-2]="setup().creditScore">
                         <div>
-                          <label [for]="'saved-' + month.number" class="block text-xs font-bold text-ink-muted">
+                          <p [id]="'saved-label-' + month.number" class="text-xs font-bold text-ink-muted">
                             {{
                               setup().savingsDestination === 'brokerage'
                                 ? 'Deposited into your brokerage account'
                                 : 'Amount saved'
                             }}
-                          </label>
-                          <div class="relative mt-1.5">
-                            <span
-                              aria-hidden="true"
-                              class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-subtle"
-                            >
-                              $
-                            </span>
-                            <input
-                              [id]="'saved-' + month.number"
-                              formControlName="savedMoney"
-                              type="number"
-                              inputmode="decimal"
-                              min="0"
-                              step="0.01"
-                              placeholder="0.00"
-                              [attr.aria-invalid]="showAmountError()"
-                              [class]="fieldClass + ' pl-6'"
-                              [attr.aria-describedby]="'saved-goal-' + month.number"
-                            />
+                          </p>
+                          <div
+                            class="mt-1.5 flex min-h-10 flex-col justify-center rounded-xl border border-dashed border-brand/30 px-3 py-2"
+                            [attr.aria-labelledby]="'saved-label-' + month.number"
+                            [attr.aria-describedby]="'saved-goal-' + month.number"
+                            role="group"
+                          >
+                            @switch (month.savings) {
+                              @case ('confirmed') {
+                                <span class="text-base font-bold tabular-nums">
+                                  {{ month.checkpoint?.savedMoney | currency }}
+                                </span>
+                                <span class="text-xs text-ink-muted">Confirmed by your program team</span>
+                              }
+                              @case ('waiting') {
+                                <span class="text-sm font-bold text-warn-ink">Waiting for review</span>
+                                <span class="text-xs text-ink-muted">Your team enters the amount after checking</span>
+                              }
+                              @case ('rejected') {
+                                <span class="text-sm font-bold text-danger">Not accepted</span>
+                                <span class="text-xs text-ink-muted">Upload your {{ noun() }} again below</span>
+                              }
+                              @default {
+                                <span class="text-sm font-bold">Not entered yet</span>
+                                <span class="text-xs text-ink-muted">Upload your {{ noun() }} below</span>
+                              }
+                            }
                           </div>
                           <p [id]="'saved-goal-' + month.number" class="mt-1 text-xs text-ink-muted">
                             {{ goalHint() }}
@@ -467,11 +475,6 @@ const FIELD_CLASS =
                           </div>
                         }
                       </div>
-                      @if (showAmountError()) {
-                        <p class="text-xs text-danger" role="alert">
-                          Enter an amount of 0 or more, with no more than two decimal places.
-                        </p>
-                      }
                       @if (progressForm.controls.creditScore.touched && progressForm.controls.creditScore.invalid) {
                         <p class="text-xs text-danger" role="alert">
                           Enter a whole number of 0 or more, or leave the credit score blank.
@@ -580,21 +583,8 @@ export default class ProgressComponent {
   private readonly injector = inject(Injector);
   private readonly monthStrip = viewChild<ElementRef<HTMLElement>>('monthStrip');
   readonly progressForm = this.fb.group({
-    savedMoney: this.fb.control<number | null>(null, [
-      Validators.required,
-      Validators.min(0),
-      Validators.pattern(/^\d+(\.\d{1,2})?$/),
-    ]),
     creditScore: this.fb.control<number | null>(null, [Validators.min(0), Validators.pattern(/^\d+$/)]),
     application: this.fb.nonNullable.control('', Validators.maxLength(2000)),
-  });
-  private readonly amountState = toSignal(this.progressForm.controls.savedMoney.statusChanges, {
-    initialValue: 'VALID',
-  });
-  readonly showAmountError = computed(() => {
-    this.amountState();
-    const control = this.progressForm.controls.savedMoney;
-    return this.saveAttempted() && control.invalid;
   });
 
   readonly sessionsStore = inject(ProgramSessionsStore);
@@ -618,6 +608,7 @@ export default class ProgressComponent {
     const program = this.programsStore.program();
     return resolveSetup(program?.id === this.id() ? program.setup : null);
   });
+  readonly noun = computed(() => (this.setup().savingsDestination === 'brokerage' ? 'statement' : 'receipt'));
   readonly goalHint = computed(() => participantGoalHint(this.setup(), this.progressStore.trackerMonths().length));
   readonly now = new Date();
 
@@ -669,7 +660,6 @@ export default class ProgressComponent {
     untracked(() => {
       this.saveAttempted.set(false);
       this.progressForm.reset({
-        savedMoney: checkpoint?.savedMoney ?? null,
         creditScore: checkpoint?.creditScore ?? null,
         application: checkpoint?.application ?? '',
       });
@@ -702,10 +692,8 @@ export default class ProgressComponent {
       return;
     }
     const values = this.progressForm.getRawValue();
-    if (values.savedMoney === null) return;
     this.progressStore.save({
       name,
-      savedMoney: values.savedMoney,
       creditScore: values.creditScore,
       application: values.application,
       onSaved: () => this.usersOnProgramsStore.getUserOnProgram(),

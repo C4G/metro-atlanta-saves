@@ -3,6 +3,8 @@ import { computed, inject, LOCALE_ID } from '@angular/core';
 import {
   ProgramMonth,
   SavedMonthlyPlan,
+  savingsReviewState,
+  SavingsReviewState,
   TaskReviewCheckpoint,
   TaskReviewCompletion,
   TaskReviewData,
@@ -11,7 +13,7 @@ import {
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { exhaustMap, filter, map, mergeMap, Observable, pipe, switchMap, tap } from 'rxjs';
+import { exhaustMap, filter, map, mergeMap, Observable, of, pipe, switchMap, tap } from 'rxjs';
 import { monthOfProgram } from './program-month';
 
 const baseUrl = '/api/users-on-programs/program';
@@ -34,12 +36,22 @@ export type ParticipantMonth = {
   awaitingReview: number;
   checkpoint: TaskReviewCheckpoint | null;
   documents: TaskReviewDocument[];
+  savings: SavingsReviewState;
   isUpcoming: boolean;
 };
+
+export type SavingsReview =
+  | { action: 'approve'; checkpointId: string; savedMoney: number }
+  | { action: 'edit'; checkpointId: string | null; userId: string; month: number; savedMoney: number }
+  | { action: 'reject'; checkpointId: string };
+
+export const savingsKey = (checkpointId: string | null | undefined, userId: string, month: number) =>
+  checkpointId ?? `${userId}:${month}`;
 
 export type MonthSummary = ProgramMonth & {
   taskCount: number;
   documentCount: number;
+  statementsWaiting: number;
   percentComplete: number;
   awaitingReview: number;
   state: 'done' | 'now' | 'upcoming';
@@ -108,6 +120,8 @@ type TaskReviewState = {
   planError: string;
   uploading: string | null;
   uploadError: string;
+  savingsSaving: string | null;
+  savingsError: string;
 };
 
 const initialState: TaskReviewState = {
@@ -125,6 +139,8 @@ const initialState: TaskReviewState = {
   planError: '',
   uploading: null,
   uploadError: '',
+  savingsSaving: null,
+  savingsError: '',
 };
 
 const planErrorMessage = (error: unknown) =>
@@ -182,6 +198,10 @@ export const TaskReviewStore = signalStore(
                 awaitingReview: tasks.filter((task) => task.completion && task.needsReview && !task.isReviewed).length,
                 checkpoint: entries[0] ?? null,
                 documents: entries.flatMap((entry) => entry.images),
+                savings: savingsReviewState(
+                  entries[0] ?? null,
+                  entries.flatMap((entry) => entry.images),
+                ),
                 isUpcoming: number > currentMonth(),
               },
             ];
@@ -221,6 +241,12 @@ export const TaskReviewStore = signalStore(
         );
       }),
       unscheduledCount: computed(() => (data()?.requirements ?? []).filter((requirement) => !requirement.month).length),
+      statementsWaitingTotal: computed(() =>
+        rows().reduce(
+          (total, row) => total + [...row.months.values()].filter((cell) => cell.savings === 'waiting').length,
+          0,
+        ),
+      ),
       awaitingReviewTotal: computed(() =>
         rows().reduce(
           (total, row) => total + [...row.months.values()].reduce((sum, cell) => sum + cell.awaitingReview, 0),
@@ -238,6 +264,7 @@ export const TaskReviewStore = signalStore(
             ...month,
             taskCount,
             documentCount: cells.reduce((sum, cell) => sum + cell.documents.length, 0),
+            statementsWaiting: cells.filter((cell) => cell.savings === 'waiting').length,
             percentComplete: possible
               ? Math.round((cells.reduce((sum, cell) => sum + cell.completeCount, 0) / possible) * 100)
               : 0,
@@ -420,6 +447,101 @@ export const TaskReviewStore = signalStore(
               next: (data) => patchState(store, { data }),
               error: () => patchState(store, { loadFailed: true }),
               finalize: () => patchState(store, { loading: false }),
+            }),
+          );
+        }),
+      ),
+    ),
+    reviewSavings: rxMethod<SavingsReview & { onSaved?: () => void }>(
+      pipe(
+        filter(() => !store.savingsSaving()),
+        tap((review) =>
+          patchState(store, {
+            savingsSaving:
+              review.action === 'edit'
+                ? savingsKey(review.checkpointId, review.userId, review.month)
+                : review.checkpointId,
+            savingsError: '',
+          }),
+        ),
+        exhaustMap(({ onSaved, ...review }) => {
+          const programId = store.programId();
+          const request: Observable<TaskReviewCheckpoint> =
+            review.action === 'reject'
+              ? http.post<TaskReviewCheckpoint>(`/api/checkpoints/${review.checkpointId}/reject`, {})
+              : review.action === 'approve'
+                ? http.post<TaskReviewCheckpoint>(`/api/checkpoints/${review.checkpointId}/approve`, {
+                    savedMoney: review.savedMoney,
+                  })
+                : (review.checkpointId
+                    ? of({ id: review.checkpointId })
+                    : http.post<TaskReviewCheckpoint>(
+                        `/api/checkpoints/program/${programId}/user/${review.userId}/month/${encodeURIComponent(`Month ${review.month}`)}/receipt-checkpoint`,
+                        {},
+                      )
+                  ).pipe(
+                    switchMap(({ id }) =>
+                      http.put<TaskReviewCheckpoint>(`/api/checkpoints/${id}/savings`, {
+                        savedMoney: review.savedMoney,
+                      }),
+                    ),
+                  );
+          return request.pipe(
+            tapResponse({
+              next: (saved) => {
+                if (store.programId() !== programId) return;
+                const userId = review.action === 'edit' ? review.userId : null;
+                patchState(store, (state) => ({
+                  data: state.data
+                    ? {
+                        ...state.data,
+                        participants: state.data.participants.map((person) => {
+                          const known = person.checkpoints.some(({ id }) => id === saved.id);
+                          if (!known && person.id === userId) {
+                            return {
+                              ...person,
+                              checkpoints: [
+                                {
+                                  ...saved,
+                                  savingsConfirmedBy: saved.savingsConfirmedBy ?? null,
+                                  images: saved.images ?? [],
+                                },
+                                ...person.checkpoints,
+                              ],
+                            };
+                          }
+                          return {
+                            ...person,
+                            checkpoints: person.checkpoints.map((entry) =>
+                              entry.id !== saved.id
+                                ? entry
+                                : {
+                                    ...entry,
+                                    savedMoney: saved.savedMoney,
+                                    savingsConfirmedAt: saved.savingsConfirmedAt,
+                                    savingsRejectedAt: saved.savingsRejectedAt,
+                                    savingsConfirmedBy: saved.savingsConfirmedBy ?? null,
+                                    images: entry.images.map((image) => ({
+                                      ...image,
+                                      imageVerified:
+                                        saved.images?.find(({ id }) => id === image.id)?.imageVerified ??
+                                        image.imageVerified,
+                                    })),
+                                  },
+                            ),
+                          };
+                        }),
+                      }
+                    : null,
+                }));
+                onSaved?.();
+              },
+              error: (error: HttpErrorResponse) =>
+                patchState(store, {
+                  savingsError:
+                    error.error?.message?.[0] ?? 'We could not save this review. Refresh the page and try again.',
+                }),
+              finalize: () => patchState(store, { savingsSaving: null }),
             }),
           );
         }),

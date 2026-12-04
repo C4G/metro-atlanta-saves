@@ -1,4 +1,4 @@
-import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, effect, inject, Injector, input, untracked } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
@@ -25,6 +25,7 @@ import {
   SEGMENT_BUTTON,
 } from '../ui/staff-ui';
 import { openMonthlyPlan } from './monthly-plan-dialog.component';
+import { SavingsReviewComponent } from './savings-review.component';
 
 export const ROSTER_PILLS: Record<RosterStatus, string> = {
   review: PILLS.brand,
@@ -48,11 +49,11 @@ const CELL =
 @Component({
   selector: 'mas-monthly-progress',
   imports: [
-    CurrencyPipe,
     LoaderComponent,
     MatIcon,
     NgTemplateOutlet,
     RouterLink,
+    SavingsReviewComponent,
     SectionPanelComponent,
     SpinnerComponent,
   ],
@@ -271,6 +272,12 @@ const CELL =
                   <h2 id="focused-month-heading" class="text-base font-bold">{{ month.name }}</h2>
                   @if (month.state === 'now') {
                     <span [class]="pills.soft">This month</span>
+                  }
+                  @if (month.statementsWaiting) {
+                    <span [class]="pills.warn">
+                      {{ month.statementsWaiting }}
+                      {{ month.statementsWaiting === 1 ? 'statement' : 'statements' }} to review
+                    </span>
                   }
                 </div>
                 <ng-container *ngTemplateOutlet="viewTools" />
@@ -494,17 +501,8 @@ const CELL =
 
                 <div class="flex flex-col gap-2.5">
                   <h3 class="text-sm font-bold">Monthly update</h3>
-                  <dl class="grid grid-cols-2 gap-2">
-                    <div class="rounded-xl border border-dashed border-brand/30 p-3">
-                      <dt class="text-xs text-ink-muted">Amount saved</dt>
-                      <dd class="mt-1 text-lg font-bold tabular-nums">
-                        {{
-                          detail.checkpoint?.savedMoney === null || detail.checkpoint?.savedMoney === undefined
-                            ? '—'
-                            : (detail.checkpoint?.savedMoney | currency)
-                        }}
-                      </dd>
-                    </div>
+                  <mas-savings-review [entry]="detail" />
+                  <dl>
                     <div class="rounded-xl border border-dashed border-brand/30 p-3">
                       <dt class="text-xs text-ink-muted">Credit score</dt>
                       <dd class="mt-1 text-lg font-bold tabular-nums">{{ detail.checkpoint?.creditScore ?? '—' }}</dd>

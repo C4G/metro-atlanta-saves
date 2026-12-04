@@ -231,9 +231,6 @@ export class CheckpointsController {
     if (validateUserAnyRole(request, program.partnerId)) {
       throw new UnauthorizedException(['You can only change savings for your associated program']);
     }
-    if (checkpoint.savedMoney === null) {
-      throw new BadRequestException(['Approve the statement for this month first.']);
-    }
     return this.checkpointsService.updateSavings(id, savedMoney, request.user.id);
   }
 
