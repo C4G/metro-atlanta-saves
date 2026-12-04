@@ -3,6 +3,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
+import { AuthStore } from '@mas/frontend-shared-auth';
 import { SpinnerComponent } from '@mas/frontend-shared-components';
 import { PartnersStore, ProgramsStore, ProgramTemplatesStore } from '@mas/frontend-shared-data-access';
 import {
@@ -173,8 +174,12 @@ export const programEndLabel = (start: string, months: number, locale: string) =
                   <mat-icon class="!h-8 !w-8 !text-[2rem] text-ink-subtle" aria-hidden="true">layers</mat-icon>
                   <p class="text-sm font-bold">No templates yet</p>
                   <p class="max-w-md text-sm text-ink-muted">
-                    Templates are saved from a program’s Setup tab, or created in Admin settings → Program templates.
-                    Start blank for now, then save this program as a template when it’s ready.
+                    @if (isAdmin()) {
+                      Templates are saved from a program’s Setup tab, or created in Admin settings → Program templates.
+                      Start blank for now, then save this program as a template when it’s ready.
+                    } @else {
+                      Only admins can create templates. Start blank and set the program up yourself.
+                    }
                   </p>
                   <button type="button" [class]="solidClass + ' mt-1'" (click)="mode.set('blank')">
                     Start blank instead
@@ -219,28 +224,30 @@ export const programEndLabel = (start: string, months: number, locale: string) =
                   (input)="programName.set(name.value)"
                 />
               </div>
-              <div class="flex flex-col gap-1.5">
-                <label for="new-program-partner" [class]="labelClass">Partner</label>
-                <span class="relative block">
-                  <select
-                    #partner
-                    id="new-program-partner"
-                    [class]="fieldClass + ' cursor-pointer appearance-none pr-9'"
-                    (change)="partnerId.set(partner.value)"
-                  >
-                    <option value="" [selected]="!partnerId()">Choose a partner</option>
-                    @for (item of partners.partners(); track item.id) {
-                      <option [value]="item.id" [selected]="item.id === partnerId()">{{ item.name }}</option>
-                    }
-                  </select>
-                  <mat-icon
-                    class="mas-icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
-                    aria-hidden="true"
-                  >
-                    expand_more
-                  </mat-icon>
-                </span>
-              </div>
+              @if (isAdmin()) {
+                <div class="flex flex-col gap-1.5">
+                  <label for="new-program-partner" [class]="labelClass">Partner</label>
+                  <span class="relative block">
+                    <select
+                      #partner
+                      id="new-program-partner"
+                      [class]="fieldClass + ' cursor-pointer appearance-none pr-9'"
+                      (change)="partnerId.set(partner.value)"
+                    >
+                      <option value="" [selected]="!partnerId()">Choose a partner</option>
+                      @for (item of partners.partners(); track item.id) {
+                        <option [value]="item.id" [selected]="item.id === partnerId()">{{ item.name }}</option>
+                      }
+                    </select>
+                    <mat-icon
+                      class="mas-icon-sm pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                      aria-hidden="true"
+                    >
+                      expand_more
+                    </mat-icon>
+                  </span>
+                </div>
+              }
             </div>
             <div class="flex flex-col gap-1.5">
               <label for="new-program-description" [class]="labelClass">
@@ -303,6 +310,8 @@ export class NewProgramDialogComponent {
   readonly programs = inject(ProgramsStore);
   readonly partners = inject(PartnersStore);
   readonly templates = inject(ProgramTemplatesStore);
+  private readonly auth = inject(AuthStore);
+  readonly isAdmin = this.auth.isAdmin;
   private readonly router = inject(Router);
   readonly steps = STEPS;
   readonly labelClass = LABEL;
@@ -322,7 +331,7 @@ export class NewProgramDialogComponent {
   readonly workshops = signal<string[]>([]);
   readonly programName = signal('');
   readonly programDescription = signal('');
-  readonly partnerId = signal('');
+  readonly partnerId = signal(this.auth.isAdmin() ? '' : (this.auth.user()?.partnerId ?? ''));
   readonly showProblem = signal(false);
 
   readonly chosenTemplate = computed(() =>
@@ -340,7 +349,7 @@ export class NewProgramDialogComponent {
 
   constructor() {
     this.templates.load();
-    if (!this.partners.partners().length) this.partners.getPartners();
+    if (this.isAdmin() && !this.partners.partners().length) this.partners.getPartners();
   }
 
   stepState(key: NewProgramStep): 'on' | 'done' | 'todo' {

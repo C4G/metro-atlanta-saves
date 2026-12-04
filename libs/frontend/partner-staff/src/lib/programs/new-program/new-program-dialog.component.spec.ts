@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDialogRef } from '@angular/material/dialog';
 import { Router } from '@angular/router';
+import { AuthStore } from '@mas/frontend-shared-auth';
 import { PartnersStore, ProgramsStore, ProgramTemplatesStore } from '@mas/frontend-shared-data-access';
 import { DEFAULT_PROGRAM_SETUP, ProgramTemplateView } from '@mas/models';
 import { NewProgramDialogComponent, programEndLabel, templateMeta, usageLabel } from './new-program-dialog.component';
@@ -43,6 +44,8 @@ describe('NewProgramDialogComponent', () => {
   const navigate = jest.fn();
   const close = jest.fn();
   const templates = signal<ProgramTemplateView[]>([]);
+  const isAdmin = signal(true);
+  const getPartners = jest.fn();
 
   const setup = () => {
     TestBed.configureTestingModule({
@@ -50,11 +53,12 @@ describe('NewProgramDialogComponent', () => {
       providers: [
         provideNativeDateAdapter(),
         { provide: MatDialogRef, useValue: { close } },
+        { provide: AuthStore, useValue: { isAdmin, user: signal({ partnerId: 'partner-7' }) } },
         { provide: Router, useValue: { navigate } },
         { provide: ProgramsStore, useValue: { programSaving: signal(false), addProgram } },
         {
           provide: PartnersStore,
-          useValue: { partners: signal([{ id: 'partner-1', name: 'Westside' }]), getPartners: jest.fn() },
+          useValue: { partners: signal([]), getPartners },
         },
       ],
     });
@@ -72,7 +76,10 @@ describe('NewProgramDialogComponent', () => {
       ) as HTMLButtonElement
     ).click();
 
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    isAdmin.set(true);
+  });
   afterEach(() => TestBed.resetTestingModule());
 
   it('explains when there are no templates and offers to start blank', () => {
@@ -135,5 +142,37 @@ describe('NewProgramDialogComponent', () => {
     sent.onCreated({ id: 'program-9' });
     expect(close).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/partner-staff/programs', 'program-9', 'manage']);
+  });
+
+  it('gives partner staff the same steps, for their own partner', () => {
+    isAdmin.set(false);
+    templates.set([template]);
+    const { fixture, element } = setup();
+    const dialog = fixture.componentInstance;
+    expect(element.textContent).toContain('Start blank');
+    expect(getPartners).not.toHaveBeenCalled();
+
+    click(element, 'Continue');
+    fixture.detectChanges();
+    expect(element.querySelector('mas-setup-editor')).not.toBeNull();
+
+    click(element, 'Continue');
+    fixture.detectChanges();
+    expect(element.querySelector('#new-program-partner')).toBeNull();
+    dialog.programName.set('Fall cohort');
+    dialog.create();
+    expect(addProgram.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ partnerId: 'partner-7', templateId: null, name: 'Fall cohort' }),
+    );
+  });
+
+  it('tells partner staff that only admins create templates', () => {
+    isAdmin.set(false);
+    templates.set([]);
+    const { fixture, element } = setup();
+    click(element, 'Start from a template');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Only admins can create templates.');
+    expect(element.textContent).toContain('Start blank instead');
   });
 });

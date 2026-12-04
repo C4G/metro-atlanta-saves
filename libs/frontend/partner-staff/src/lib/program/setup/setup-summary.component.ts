@@ -24,17 +24,25 @@ export const setupSummaryRows = (setup: ProgramSetup, months: number): SetupSumm
         : 'Savings account, with a receipt each month',
     on: true,
   },
+  { icon: 'trending_up', label: 'Income', value: setup.income ? 'On · start and end' : 'Off', on: setup.income },
   {
     icon: 'credit_score',
     label: 'Credit score',
-    value: !setup.creditScore
-      ? 'Off · participants aren’t asked for a credit score'
-      : setup.creditBonus
-        ? `On · ${money(setup.creditBonus.amount)} bonus for a rise of ${setup.creditBonus.points} points or more${setup.creditBonusPayment === 'separate' ? ', paid as its own check' : ''}`
-        : 'On · no bonus',
+    value: setup.creditScore ? 'On · asked every month' : 'Off · participants aren’t asked for a credit score',
     on: setup.creditScore,
   },
-  { icon: 'trending_up', label: 'Income', value: setup.income ? 'On · start and end' : 'Off', on: setup.income },
+  ...(setup.creditScore
+    ? [
+        {
+          icon: 'redeem',
+          label: 'Credit bonus',
+          value: setup.creditBonus
+            ? `${money(setup.creditBonus.amount)} for a rise of ${setup.creditBonus.points} points or more, ${setup.creditBonusPayment === 'separate' ? 'as its own payment' : 'with the graduation payout'}`
+            : 'No credit bonus',
+          on: !!setup.creditBonus,
+        },
+      ]
+    : []),
   {
     icon: 'percent',
     label: 'Match',

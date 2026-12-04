@@ -150,7 +150,7 @@ const PROGRAM_MENU_POSITIONS: ConnectedPosition[] = [
                   </span>
                 }
               </button>
-              @if (group.key === 'active' && isAdmin()) {
+              @if (group.key === 'active' && canCreate()) {
                 <button
                   type="button"
                   class="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-brand/70 bg-surface-raised px-2.5 text-sm font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:px-3"
@@ -299,6 +299,7 @@ export default class ProgramsComponent {
   private readonly dialog = inject(MatDialog);
   readonly programsStore = inject(ProgramsStore);
   readonly isAdmin = this.authStore.isAdmin;
+  readonly canCreate = this.authStore.isStaff;
   readonly tones = DIRECTORY_TONES;
   readonly menuPositions = PROGRAM_MENU_POSITIONS;
   readonly openFilters = signal<DirectorySection | null>(null);
