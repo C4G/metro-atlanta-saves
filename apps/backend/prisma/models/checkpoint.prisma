@@ -1,17 +1,22 @@
 model Checkpoint {
-  id             String         @id @default(uuid())
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @default(now())
-  name           String         @default("Month 1")
-  checkpointName CheckpointName @relation(fields: [name], references: [name])
-  savedMoney     Float?
-  user           User           @relation("UserCheckpoints", fields: [userId], references: [id])
-  program        Program        @relation(fields: [programId], references: [id])
-  userId         String
-  programId      String
-  creditScore    Int?
-  application    String?
-  images         Image[]
+  id                   String         @id @default(uuid())
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @default(now())
+  name                 String         @default("Month 1")
+  checkpointName       CheckpointName @relation(fields: [name], references: [name])
+  savedMoney           Float?
+  reportedSavedMoney   Float?
+  savingsConfirmedAt   DateTime?
+  savingsConfirmedBy   User?          @relation("SavingsConfirmer", fields: [savingsConfirmedById], references: [id], onDelete: SetNull)
+  savingsConfirmedById String?
+  savingsRejectedAt    DateTime?
+  user                 User           @relation("UserCheckpoints", fields: [userId], references: [id])
+  program              Program        @relation(fields: [programId], references: [id])
+  userId               String
+  programId            String
+  creditScore          Int?
+  application          String?
+  images               Image[]
 
   @@index([programId, userId])
   @@map("checkpoints")

@@ -20,8 +20,19 @@ export type TaskReviewDocument = Pick<Image, 'id' | 'name' | 'type' | 'imageVeri
 
 export type TaskReviewCheckpoint = Pick<
   Checkpoint,
-  'id' | 'name' | 'savedMoney' | 'creditScore' | 'application' | 'updatedAt'
-> & { images: TaskReviewDocument[] };
+  | 'id'
+  | 'name'
+  | 'savedMoney'
+  | 'reportedSavedMoney'
+  | 'savingsConfirmedAt'
+  | 'savingsRejectedAt'
+  | 'creditScore'
+  | 'application'
+  | 'updatedAt'
+> & {
+  images: TaskReviewDocument[];
+  savingsConfirmedBy: Pick<User, 'firstName' | 'lastName'> | null;
+};
 
 export type ProgramMonth = { name: string; number: number };
 
