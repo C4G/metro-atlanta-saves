@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { MonthTaskStatus, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { MonthTaskStatus, ProgramsStore, TaskReviewStore } from '@mas/frontend-shared-data-access';
 import { TaskReviewData } from '@mas/models';
 import MonthlyProgressComponent, { taskStatusLabel } from './monthly-progress.component';
 
@@ -103,6 +103,16 @@ describe('MonthlyProgressComponent', () => {
     expect(roster()[0]).toContain('1 to review');
     expect(element.querySelector('#selected-month-heading')?.textContent).toContain('Brianna Lee');
     expect(element.textContent).not.toContain('All set');
+  });
+
+  it('shows the credit score only when the program tracks it', () => {
+    const { fixture, http, element } = setup();
+    const monthlyUpdate = () => element.querySelector('#participant-month')?.textContent ?? element.textContent ?? '';
+    expect(monthlyUpdate()).toContain('Credit score');
+    TestBed.inject(ProgramsStore).getProgram('program-1');
+    http.expectOne('/api/programs/program-1').flush({ id: 'program-1', setup: { creditScore: false } });
+    fixture.detectChanges();
+    expect(monthlyUpdate()).not.toContain('Credit score');
   });
 
   it('filters the roster and moves between months', () => {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButton } from '@angular/material/button';
@@ -8,7 +8,13 @@ import { MatError, MatFormField, MatInput, MatLabel, MatPrefix } from '@angular/
 import { MatOption, MatSelect } from '@angular/material/select';
 
 import { AuthStore } from '@mas/frontend-shared-auth';
-import { CheckpointNamesStore, CheckpointsStore, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
+import {
+  CheckpointNamesStore,
+  CheckpointsStore,
+  ProgramsStore,
+  UsersOnProgramsStore,
+} from '@mas/frontend-shared-data-access';
+import { resolveSetup } from '@mas/models';
 import { Checkpoint } from '@mas/prisma-client/browser';
 
 @Component({
@@ -53,10 +59,12 @@ import { Checkpoint } from '@mas/prisma-client/browser';
               <mat-icon matPrefix>attach_money</mat-icon>
             </mat-form-field>
           }
-          <mat-form-field>
-            <mat-label>Credit Score</mat-label>
-            <input matInput formControlName="creditScore" type="number" />
-          </mat-form-field>
+          @if (tracksCredit()) {
+            <mat-form-field>
+              <mat-label>Credit Score</mat-label>
+              <input matInput formControlName="creditScore" type="number" />
+            </mat-form-field>
+          }
           <mat-form-field>
             <mat-label>Notes</mat-label>
             <input matInput formControlName="application" />
@@ -80,6 +88,12 @@ export class AddCheckpointComponent {
   private usersOnProgramsStore = inject(UsersOnProgramsStore);
   checkpointNamesStore = inject(CheckpointNamesStore);
   data = inject<{ checkpoint: Checkpoint | null; programId: string | null } | null>(MAT_DIALOG_DATA);
+  private programs = inject(ProgramsStore);
+  readonly tracksCredit = computed(() => {
+    const program = this.programs.program();
+    const programId = this.data?.programId ?? this.data?.checkpoint?.programId;
+    return resolveSetup(program && program.id === programId ? program.setup : null).creditScore;
+  });
 
   checkpointForm = this.fb.group({
     name: [this.data?.checkpoint?.name ?? '', [Validators.required]],

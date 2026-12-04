@@ -1,5 +1,14 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, effect, inject, Injector, input, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  input,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -10,7 +19,8 @@ import {
   SectionPanelComponent,
   SpinnerComponent,
 } from '@mas/frontend-shared-components';
-import { MonthTaskStatus, RosterStatus, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { MonthTaskStatus, ProgramsStore, RosterStatus, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { resolveSetup } from '@mas/models';
 import {
   AVATAR,
   AVATAR_SM,
@@ -502,12 +512,16 @@ const CELL =
                 <div class="flex flex-col gap-2.5">
                   <h3 class="text-sm font-bold">Monthly update</h3>
                   <mas-savings-review [entry]="detail" />
-                  <dl>
-                    <div class="rounded-xl border border-dashed border-brand/30 p-3">
-                      <dt class="text-xs text-ink-muted">Credit score</dt>
-                      <dd class="mt-1 text-lg font-bold tabular-nums">{{ detail.checkpoint?.creditScore ?? '—' }}</dd>
-                    </div>
-                  </dl>
+                  @if (tracksCredit()) {
+                    <dl>
+                      <div class="rounded-xl border border-dashed border-brand/30 p-3">
+                        <dt class="text-xs text-ink-muted">Credit score</dt>
+                        <dd class="mt-1 text-lg font-bold tabular-nums">
+                          {{ detail.checkpoint?.creditScore ?? '—' }}
+                        </dd>
+                      </div>
+                    </dl>
+                  }
                   @if (detail.checkpoint?.application; as notes) {
                     <p
                       class="whitespace-pre-line rounded-xl border border-outline/55 p-3 text-sm leading-6 text-ink-muted"
@@ -607,6 +621,11 @@ const CELL =
 export default class MonthlyProgressComponent {
   readonly id = input.required<string>();
   readonly store = inject(TaskReviewStore);
+  private readonly programs = inject(ProgramsStore);
+  readonly tracksCredit = computed(() => {
+    const program = this.programs.program();
+    return resolveSetup(program?.id === this.id() ? program.setup : null).creditScore;
+  });
   readonly rosterPills = ROSTER_PILLS;
   readonly pills = PILLS;
   readonly statusLabel = taskStatusLabel;
