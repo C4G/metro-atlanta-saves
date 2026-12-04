@@ -24,6 +24,7 @@ import { WorkshopsEditorComponent } from '../setup/workshops-editor.component';
 import { openWindow } from '../ui/open-window';
 import { CONTROL, CONTROL_SOLID, FIELD, LABEL } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
+import { ProgramStatusComponent } from './program-status.component';
 import { SaveTemplateDialogComponent } from './save-template-dialog.component';
 
 export type SettingsTab = 'details' | 'setup';
@@ -39,6 +40,7 @@ export const setupChanged = (before: ProgramSetup, after: ProgramSetup) =>
     DateInputComponent,
     MatIcon,
     MonthDatesEditorComponent,
+    ProgramStatusComponent,
     ReactiveFormsModule,
     RichTextEditorComponent,
     SetupEditorComponent,
@@ -189,6 +191,12 @@ export const setupChanged = (before: ProgramSetup, after: ProgramSetup) =>
               (valueChange)="workshops.set($event)"
             />
           </div>
+          <mas-program-status
+            [programName]="program?.name ?? 'this program'"
+            [inactiveAt]="programs.program()?.inactiveAt ?? null"
+            [busy]="programs.programSaving()"
+            (changed)="setActive($event)"
+          />
           <button type="submit" class="hidden" aria-hidden="true" tabindex="-1"></button>
         </form>
       } @else {
@@ -337,6 +345,11 @@ export class ProgramSettingsDialogComponent {
         this.dialogRef.close();
       },
     });
+  }
+
+  setActive(active: boolean): void {
+    if (!this.program) return;
+    this.programs.setProgramActive({ id: this.program.id, active });
   }
 
   saveSetup(): void {

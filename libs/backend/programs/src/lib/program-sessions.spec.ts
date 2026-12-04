@@ -183,6 +183,7 @@ describe('ProgramSessionsService', () => {
       where: { id: 'session-1', reminderSentAt: null },
       data: { reminderSentAt: new Date('2026-11-23T12:00:00.000Z') },
     });
+    expect(prisma.programSession.findMany.mock.calls[0][0].where.program).toEqual({ inactiveAt: null });
     expect(mail.sendSessionReminder).toHaveBeenCalledTimes(2);
     expect(mail.sendSessionReminder).toHaveBeenLastCalledWith(
       expect.objectContaining({ email: 'andre@example.com', programName: 'Pilot' }),

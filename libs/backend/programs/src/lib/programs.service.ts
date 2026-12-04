@@ -219,6 +219,11 @@ export class ProgramsService {
   }
 
   async enroll(enrollData: EnrollDto) {
+    const program = await this.prismaService.program.findUnique({
+      where: { id: enrollData.programId },
+      select: { inactiveAt: true },
+    });
+    if (program?.inactiveAt) throw new BadRequestException(['This program is no longer taking enrollments.']);
     try {
       return await this.prismaService.enrollment.create({
         data: enrollData,
@@ -226,6 +231,14 @@ export class ProgramsService {
     } catch {
       throw new BadRequestException(["You're already enrolled in this program. Please wait to be accepted!"]);
     }
+  }
+
+  async setActive(id: string, active: boolean) {
+    return this.prismaService.program.update({
+      where: { id },
+      data: { inactiveAt: active ? null : new Date(), updatedAt: new Date() },
+      include: { checkpointNames: true },
+    });
   }
 
   async findAllForPartner(partnerId: string, search?: string) {
@@ -264,6 +277,7 @@ export class ProgramsService {
         startDate: {
           gte: new Date(),
         },
+        inactiveAt: null,
         isTemplate: false,
         id,
       },
