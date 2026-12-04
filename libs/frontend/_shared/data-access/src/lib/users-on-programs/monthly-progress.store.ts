@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { formatDate } from '@angular/common';
 import { computed, inject, LOCALE_ID } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ExtendedCheckpoint } from '@mas/models';
+import { ExtendedCheckpoint, savingsReviewState } from '@mas/models';
 import { CheckpointName } from '@mas/prisma-client/browser';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
@@ -15,7 +15,6 @@ import { UsersOnProgramsStore } from './users-on-programs.store';
 type ProgressResponse = { checkpointNames: CheckpointName[]; checkpoints: ExtendedCheckpoint[] };
 type ProgressSubmission = {
   name: string;
-  savedMoney: number;
   creditScore: number | null;
   application: string;
   onSaved: () => void;
@@ -75,6 +74,10 @@ export const MonthlyProgressStore = signalStore(
             name: item.name,
             checkpoint,
             verified: entries.some((entry) => entry.images.some((image) => image.imageVerified)),
+            savings: savingsReviewState(
+              checkpoint,
+              entries.flatMap((entry) => entry.images),
+            ),
             hasProgress:
               !!checkpoint &&
               (checkpoint.savedMoney !== null || checkpoint.creditScore !== null || !!checkpoint.application?.trim()),

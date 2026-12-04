@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, OnDestroy, signal
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { DomSanitizer } from '@angular/platform-browser';
-import { CheckpointsStore, ImagesStore } from '@mas/frontend-shared-data-access';
+import { ImagesStore } from '@mas/frontend-shared-data-access';
 import { ConfirmDialogComponent } from '../confirm-dialog';
 import { AuthStore } from '@mas/frontend-shared-auth';
 import { MatIcon } from '@angular/material/icon';
@@ -68,11 +68,8 @@ type ViewDynamicImageData = {
         }
       </mat-dialog-content>
       <mat-dialog-actions align="end" class="h-16">
-        @if (authStore.user()?.role && data.checkpointId) {
-          @if (!currentImageVerified()) {
-            <button mat-button color="primary" (click)="onApprove()">Approve Checkpoint</button>
-            <button mat-button color="warn" (click)="onReject()">Reject Checkpoint</button>
-          }
+        @if (authStore.isStaff() && data.checkpointId && !currentImageVerified()) {
+          <p class="mr-auto text-sm text-ink-muted">Approve statements and enter the amount in Tasks review.</p>
         }
         @if (authStore.isAdmin() || !currentImageVerified()) {
           <button mat-button color="warn" (click)="onDelete()">Delete</button>
@@ -87,7 +84,6 @@ export class ViewDynamicImageComponent implements OnDestroy {
 
   imagesStore = inject(ImagesStore);
   authStore = inject(AuthStore);
-  checkpointsStore = inject(CheckpointsStore);
   data = inject<ViewDynamicImageData>(MAT_DIALOG_DATA);
 
   currentIndex = signal(0);
@@ -150,58 +146,6 @@ export class ViewDynamicImageComponent implements OnDestroy {
       URL.revokeObjectURL(imageUrl);
       this.imagesStore.reset();
     }
-  }
-
-  onApprove() {
-    this.dialog.open(ConfirmDialogComponent, {
-      data: {
-        title: `Approve Checkpoint`,
-        content: `Are you sure you want to approve this checkpoint? This will approve all ${this.totalImages()} image${this.totalImages() > 1 ? 's' : ''} in this checkpoint. Once this is done you can no longer reject it and the user will receive an email that the checkpoint was approved.`,
-        color: 'primary',
-        onYesClick: () => {
-          const { checkpointId, cb } = this.data ?? {};
-          if (checkpointId) {
-            this.checkpointsStore.approveCheckpoint({
-              id: checkpointId,
-              cb: () => {
-                if (cb) cb();
-                // Reload current image to get updated verification status
-                const imageId = this.currentImageData()?.id;
-                if (imageId) {
-                  this.imagesStore.getImage(imageId);
-                }
-              },
-            });
-          }
-        },
-      },
-    });
-  }
-
-  onReject() {
-    this.dialog.open(ConfirmDialogComponent, {
-      data: {
-        title: `Reject Checkpoint`,
-        content: `Are you sure you want to reject this checkpoint? This will reject all ${this.totalImages()} image${this.totalImages() > 1 ? 's' : ''} in this checkpoint. The user will receive an email of the rejection.`,
-        color: 'primary',
-        onYesClick: () => {
-          const { checkpointId, cb } = this.data ?? {};
-          if (checkpointId) {
-            this.checkpointsStore.rejectCheckpoint({
-              id: checkpointId,
-              cb: () => {
-                if (cb) cb();
-                // Reload current image to get updated verification status
-                const imageId = this.currentImageData()?.id;
-                if (imageId) {
-                  this.imagesStore.getImage(imageId);
-                }
-              },
-            });
-          }
-        },
-      },
-    });
   }
 
   onDelete() {

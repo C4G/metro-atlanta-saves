@@ -23,7 +23,7 @@ describe('ProgressComponent', () => {
   });
   const fragment = new BehaviorSubject<string | null>(null);
 
-  const setup = () => {
+  const setup = (checkpoints: unknown[] = []) => {
     const start = new Date();
     start.setDate(1);
     start.setMonth(start.getMonth() - 1);
@@ -66,7 +66,7 @@ describe('ProgressComponent', () => {
     const http = TestBed.inject(HttpTestingController);
     http.expectOne('/api/checkpoints/my/program/program-1').flush({
       checkpointNames: ['Month 1', 'Month 2', 'Month 3'].map((name) => ({ name, type: 'Savings', sequence: 999 })),
-      checkpoints: [],
+      checkpoints,
     });
     http.match(() => true).forEach((request) => request.flush([]));
     fixture.detectChanges();
@@ -126,11 +126,33 @@ describe('ProgressComponent', () => {
     expect(element.querySelector('#month-heading-2')).not.toBeNull();
   });
 
-  it('requires an amount before saving the monthly update', () => {
-    const { fixture, element } = setup();
-    element.querySelector<HTMLButtonElement>('[aria-labelledby="update-heading-2"] button[type="submit"]')?.click();
+  it('leaves the amount to the program team and saves only the participant’s own fields', () => {
+    const { element } = setup();
+    const update = element.querySelector('[aria-labelledby="update-heading-2"]');
+    expect(update?.querySelector('#saved-2')).toBeNull();
+    expect(update?.textContent).toContain('Not entered yet');
+    update?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
+    const request = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'PUT');
+    expect(request.request.body).toEqual({ creditScore: null, application: '' });
+  });
+
+  it('shows the amount staff confirmed and statements still waiting', () => {
+    const image = { id: 'img', imageVerified: false, createdAt: '2026-11-02T12:00:00.000Z' };
+    const { fixture, element } = setup([
+      {
+        id: 'm1',
+        name: 'Month 1',
+        savedMoney: 180,
+        updatedAt: image.createdAt,
+        images: [{ ...image, imageVerified: true }],
+      },
+      { id: 'm2', name: 'Month 2', savedMoney: null, updatedAt: image.createdAt, images: [image] },
+    ]);
+    expect(element.querySelector('[aria-labelledby="update-heading-2"]')?.textContent).toContain('Waiting for review');
+    element.querySelector<HTMLButtonElement>('[aria-label="Previous month"]')?.click();
     fixture.detectChanges();
-    expect(element.textContent).toContain('Enter an amount of 0 or more');
-    TestBed.inject(HttpTestingController).expectNone((request) => request.method === 'PUT');
+    const first = element.querySelector('[aria-labelledby="update-heading-1"]')?.textContent;
+    expect(first).toContain('$180.00');
+    expect(first).toContain('Confirmed by your program team');
   });
 });
