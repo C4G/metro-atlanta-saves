@@ -20,6 +20,7 @@ export type NewProgram = {
   workshops: string[];
   setup: ProgramSetup;
   templateId: string | null;
+  monthDates: MonthDates[] | null;
 };
 
 export type ProgramDetailsPatch = Omit<Partial<Program>, 'monthDates'> & {

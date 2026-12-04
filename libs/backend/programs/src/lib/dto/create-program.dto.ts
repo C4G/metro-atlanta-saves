@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CheckpointName } from '@mas/prisma-client';
 import { Type } from 'class-transformer';
+import { MonthDatesDto } from './month-dates.dto';
 import { ProgramSetupDto } from './program-setup.dto';
 import { MAX_PROGRAM_MONTHS } from './save-monthly-plan.dto';
 import {
@@ -145,4 +146,17 @@ export class CreateProgramDto {
   @IsString()
   @ApiPropertyOptional({ type: String, description: 'Start from this template' })
   templateId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PROGRAM_MONTHS)
+  @ValidateNested({ each: true })
+  @Type(() => MonthDatesDto)
+  @ApiPropertyOptional({
+    type: MonthDatesDto,
+    isArray: true,
+    nullable: true,
+    description: 'Dates for each program month. Leave out to use automatic month dates.',
+  })
+  monthDates?: MonthDatesDto[] | null;
 }

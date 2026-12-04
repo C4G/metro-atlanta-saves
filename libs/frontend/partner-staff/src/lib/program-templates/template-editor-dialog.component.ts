@@ -10,6 +10,12 @@ import {
   ProgramSetup,
   ProgramTemplateView,
 } from '@mas/models';
+import {
+  ProgramDates,
+  ProgramDatesEditorComponent,
+  programDatesFor,
+  programDatesProblem,
+} from '../program/setup/program-dates-editor.component';
 import { SetupEditorComponent } from '../program/setup/setup-editor.component';
 import { WorkshopsEditorComponent } from '../program/setup/workshops-editor.component';
 import { CONTROL, CONTROL_SOLID, FIELD, LABEL } from '../program/ui/staff-ui';
@@ -23,6 +29,8 @@ export const emptyTemplateDraft = (): TemplateDraft => ({
   name: '',
   description: null,
   months: DEFAULT_PROGRAM_MONTHS,
+  startDate: null,
+  monthDates: null,
   setup: { ...DEFAULT_PROGRAM_SETUP, midPayouts: [] },
   workshops: [],
   tasks: [],
@@ -32,6 +40,7 @@ export const emptyTemplateDraft = (): TemplateDraft => ({
 export const fitToMonths = (draft: TemplateDraft, months: number): TemplateDraft => ({
   ...draft,
   months,
+  monthDates: draft.monthDates ? draft.monthDates.slice(0, months) : null,
   setup: { ...draft.setup, midPayouts: draft.setup.midPayouts.filter((payout) => payout.month < months) },
   tasks: draft.tasks.filter((task) => task.month <= months),
   sessions: draft.sessions.filter((session) => session.month <= months),
@@ -41,6 +50,7 @@ export const fitToMonths = (draft: TemplateDraft, months: number): TemplateDraft
   selector: 'mas-template-editor-dialog',
   imports: [
     MatIcon,
+    ProgramDatesEditorComponent,
     SetupEditorComponent,
     SpinnerComponent,
     TemplatePlanComponent,
@@ -88,7 +98,16 @@ export const fitToMonths = (draft: TemplateDraft, months: number): TemplateDraft
               [value]="draft().setup"
               [months]="draft().months"
               (valueChange)="patch({ setup: $event })"
-            />
+            >
+              <mas-program-dates-editor
+                setupDates
+                idPrefix="template-editor"
+                noun="template"
+                [optionalStart]="true"
+                [value]="dates()"
+                (valueChange)="setDates($event)"
+              />
+            </mas-setup-editor>
           }
           @case ('details') {
             <div class="flex flex-col gap-1.5">
@@ -116,36 +135,6 @@ export const fitToMonths = (draft: TemplateDraft, months: number): TemplateDraft
               />
             </div>
             <div class="flex flex-col gap-1.5">
-              <span id="template-editor-length" [class]="labelClass">Length</span>
-              <div
-                class="inline-flex items-center gap-1 self-start rounded-xl border border-brand/25 bg-surface-raised/70 p-1"
-                role="group"
-                aria-labelledby="template-editor-length"
-              >
-                <button
-                  type="button"
-                  class="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
-                  aria-label="Shorten the template"
-                  [disabled]="draft().months <= 1"
-                  (click)="setMonths(draft().months - 1)"
-                >
-                  <mat-icon class="mas-icon-sm" aria-hidden="true">remove</mat-icon>
-                </button>
-                <output class="min-w-20 text-center text-sm font-bold tabular-nums" aria-live="polite">
-                  {{ draft().months }} {{ draft().months === 1 ? 'month' : 'months' }}
-                </output>
-                <button
-                  type="button"
-                  class="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
-                  aria-label="Lengthen the template"
-                  [disabled]="draft().months >= 36"
-                  (click)="setMonths(draft().months + 1)"
-                >
-                  <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
-                </button>
-              </div>
-            </div>
-            <div class="flex flex-col gap-1.5">
               <span id="template-editor-workshops" [class]="labelClass">Workshops</span>
               <mas-workshops-editor
                 labelledBy="template-editor-workshops"
@@ -153,9 +142,7 @@ export const fitToMonths = (draft: TemplateDraft, months: number): TemplateDraft
                 (valueChange)="patch({ workshops: $event })"
               />
             </div>
-            <p class="text-xs text-ink-muted">
-              Programs made from this template choose their own partner and start date.
-            </p>
+            <p class="text-xs text-ink-muted">Programs made from this template choose their own partner.</p>
           }
           @case ('plan') {
             <mas-template-plan [months]="draft().months" [value]="plan()" (valueChange)="patch($event)" />
@@ -190,12 +177,22 @@ export class TemplateEditorDialogComponent {
     { key: 'plan', label: 'Monthly plan' },
   ];
 
-  readonly tab = signal<TemplateTab>(this.data.template ? 'setup' : 'details');
+  readonly tab = signal<TemplateTab>('setup');
   readonly draft = signal<TemplateDraft>(this.data.template ? this.toDraft(this.data.template) : emptyTemplateDraft());
   readonly showProblem = signal(false);
   readonly plan = computed<TemplatePlan>(() => ({ tasks: this.draft().tasks, sessions: this.draft().sessions }));
+  readonly dates = computed<ProgramDates>(() => ({
+    startDate: this.draft().startDate ?? '',
+    months: this.draft().months,
+    customDates: this.draft().monthDates,
+  }));
+  readonly datesProblem = computed(() => programDatesProblem(this.dates()));
   readonly problem = computed(() =>
-    this.showProblem() && !this.draft().name.trim() ? 'Give the template a name on the Details tab.' : '',
+    !this.showProblem()
+      ? ''
+      : !this.draft().name.trim()
+        ? 'Give the template a name on the Details tab.'
+        : (this.datesProblem() ?? ''),
   );
   readonly subtitle = computed(() => {
     const template = this.data.template;
@@ -211,8 +208,10 @@ export class TemplateEditorDialogComponent {
     this.draft.update((draft) => ({ ...draft, ...changes }));
   }
 
-  setMonths(months: number): void {
-    this.draft.update((draft) => fitToMonths(draft, Math.min(36, Math.max(1, months))));
+  setDates({ startDate, months, customDates }: ProgramDates): void {
+    this.draft.update((draft) =>
+      fitToMonths({ ...draft, startDate: startDate || null, monthDates: customDates }, months),
+    );
   }
 
   save(): void {
@@ -221,19 +220,30 @@ export class TemplateEditorDialogComponent {
       this.tab.set('details');
       return;
     }
+    if (this.datesProblem()) {
+      this.tab.set('setup');
+      return;
+    }
+    const draft = this.draft();
     this.templates.save({
       id: this.data.template?.id ?? null,
-      draft: { ...this.draft(), name: this.draft().name.trim() },
+      draft: {
+        ...draft,
+        name: draft.name.trim(),
+        monthDates: draft.monthDates ? programDatesFor(this.dates()) : null,
+      },
       onSaved: () => this.dialogRef.close(),
     });
   }
 
   private toDraft(template: ProgramTemplateView): TemplateDraft {
-    const { name, description, months, setup, workshops, tasks, sessions } = template;
+    const { name, description, months, startDate, monthDates, setup, workshops, tasks, sessions } = template;
     return {
       name,
       description,
       months,
+      startDate,
+      monthDates: monthDates ? monthDates.map((month) => ({ ...month })) : null,
       setup: copySetup(setup),
       workshops: [...workshops],
       tasks: tasks.map((task) => ({ ...task })),

@@ -8,6 +8,8 @@ const template: ProgramTemplateView = {
   name: 'BRE $1,500',
   description: null,
   months: 6,
+  startDate: null,
+  monthDates: null,
   setup: { ...DEFAULT_PROGRAM_SETUP, savingsRule: 'total', savingsAmount: 1500, creditScore: false, creditBonus: null },
   workshops: [],
   tasks: [
@@ -42,9 +44,14 @@ describe('program templates', () => {
       setup: { ...DEFAULT_PROGRAM_SETUP, midPayouts: [{ month: 4, amount: 200, proof: true }] },
       tasks: [{ ...template.tasks[0], month: 5 }],
       sessions: [{ ...blankSession(2), name: 'Check-in' }],
+      monthDates: Array.from({ length: 6 }, (_, index) => ({
+        start: `2027-0${index + 1}-01`,
+        end: `2027-0${index + 1}-20`,
+      })),
     };
     const fitted = fitToMonths(draft, 4);
     expect(fitted.months).toBe(4);
+    expect(fitted.monthDates).toHaveLength(4);
     expect(fitted.setup.midPayouts).toEqual([]);
     expect(fitted.tasks).toEqual([]);
     expect(fitted.sessions).toHaveLength(1);

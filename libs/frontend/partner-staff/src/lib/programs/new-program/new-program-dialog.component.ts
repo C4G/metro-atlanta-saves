@@ -1,9 +1,9 @@
 import { formatDate } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { DateInputComponent, SpinnerComponent } from '@mas/frontend-shared-components';
+import { SpinnerComponent } from '@mas/frontend-shared-components';
 import { PartnersStore, ProgramsStore, ProgramTemplatesStore } from '@mas/frontend-shared-data-access';
 import {
   copySetup,
@@ -13,6 +13,12 @@ import {
   ProgramSetup,
   ProgramTemplateView,
 } from '@mas/models';
+import {
+  ProgramDates,
+  ProgramDatesEditorComponent,
+  programDatesFor,
+  programDatesProblem,
+} from '../../program/setup/program-dates-editor.component';
 import { SetupEditorComponent } from '../../program/setup/setup-editor.component';
 import { WorkshopsEditorComponent } from '../../program/setup/workshops-editor.component';
 import { CONTROL, CONTROL_SOLID, FIELD, LABEL } from '../../program/ui/staff-ui';
@@ -48,8 +54,8 @@ export const programEndLabel = (start: string, months: number, locale: string) =
 @Component({
   selector: 'mas-new-program-dialog',
   imports: [
-    DateInputComponent,
     MatIcon,
+    ProgramDatesEditorComponent,
     SetupEditorComponent,
     SpinnerComponent,
     WindowFrameComponent,
@@ -188,7 +194,17 @@ export const programEndLabel = (start: string, months: number, locale: string) =
                 </span>
               </p>
             }
-            <mas-setup-editor [value]="setup()" [months]="months()" (valueChange)="setup.set($event)" />
+            <mas-setup-editor [value]="setup()" [months]="dates().months" (valueChange)="setup.set($event)">
+              <mas-program-dates-editor
+                setupDates
+                idPrefix="new-program"
+                [value]="dates()"
+                (valueChange)="setDates($event)"
+              />
+            </mas-setup-editor>
+            @if (showProblem() && datesProblem()) {
+              <p role="alert" class="text-xs font-bold text-danger">{{ datesProblem() }}</p>
+            }
           }
           @case ('details') {
             <div class="grid gap-3 sm:grid-cols-2">
@@ -241,49 +257,6 @@ export const programEndLabel = (start: string, months: number, locale: string) =
                 (input)="programDescription.set(description.value)"
               ></textarea>
             </div>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="flex flex-col gap-1.5">
-                <label for="new-program-start" [class]="labelClass">Start date</label>
-                <mas-date-input
-                  inputId="new-program-start"
-                  [value]="startDate()"
-                  (valueChange)="startDate.set($event)"
-                />
-              </div>
-              <div class="flex flex-col gap-1.5">
-                <span id="new-program-length" [class]="labelClass">Length</span>
-                <div class="flex flex-wrap items-center gap-2.5">
-                  <div
-                    class="inline-flex items-center gap-1 rounded-xl border border-brand/25 bg-surface-raised/70 p-1"
-                    role="group"
-                    aria-labelledby="new-program-length"
-                  >
-                    <button
-                      type="button"
-                      class="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
-                      aria-label="Shorten the program"
-                      [disabled]="months() <= 1"
-                      (click)="setMonths(months() - 1)"
-                    >
-                      <mat-icon class="mas-icon-sm" aria-hidden="true">remove</mat-icon>
-                    </button>
-                    <output class="min-w-20 text-center text-sm font-bold tabular-nums" aria-live="polite">
-                      {{ months() }} {{ months() === 1 ? 'month' : 'months' }}
-                    </output>
-                    <button
-                      type="button"
-                      class="flex h-8 w-8 items-center justify-center rounded-lg border border-brand/25 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40"
-                      aria-label="Lengthen the program"
-                      [disabled]="months() >= 36"
-                      (click)="setMonths(months() + 1)"
-                    >
-                      <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
-                    </button>
-                  </div>
-                  <span class="text-xs text-ink-muted">{{ endLabel() }}</span>
-                </div>
-              </div>
-            </div>
             <div class="flex flex-col gap-1.5">
               <span id="new-program-workshops" [class]="labelClass">Workshops</span>
               <mas-workshops-editor
@@ -331,7 +304,6 @@ export class NewProgramDialogComponent {
   readonly partners = inject(PartnersStore);
   readonly templates = inject(ProgramTemplatesStore);
   private readonly router = inject(Router);
-  private readonly locale = inject(LOCALE_ID);
   readonly steps = STEPS;
   readonly labelClass = LABEL;
   readonly fieldClass = FIELD;
@@ -346,19 +318,18 @@ export class NewProgramDialogComponent {
   readonly mode = signal<'blank' | 'template'>('blank');
   readonly templateId = signal<string | null>(null);
   readonly setup = signal<ProgramSetup>({ ...DEFAULT_PROGRAM_SETUP });
-  readonly months = signal(DEFAULT_PROGRAM_MONTHS);
+  readonly dates = signal<ProgramDates>({ startDate: '', months: DEFAULT_PROGRAM_MONTHS, customDates: null });
   readonly workshops = signal<string[]>([]);
   readonly programName = signal('');
   readonly programDescription = signal('');
   readonly partnerId = signal('');
-  readonly startDate = signal('');
   readonly showProblem = signal(false);
 
   readonly chosenTemplate = computed(() =>
     this.mode() === 'template' ? (this.templates.templates().find(({ id }) => id === this.templateId()) ?? null) : null,
   );
   readonly canContinue = computed(() => this.step() !== 'start' || this.mode() === 'blank' || !!this.chosenTemplate());
-  readonly endLabel = computed(() => programEndLabel(this.startDate(), this.months(), this.locale));
+  readonly datesProblem = computed(() => programDatesProblem(this.dates()));
   readonly problem = computed(() =>
     !this.programName().trim()
       ? 'Give the program a name.'
@@ -382,12 +353,11 @@ export class NewProgramDialogComponent {
     this.templateId.set(template.id);
   }
 
-  setMonths(value: number): void {
-    const months = Math.min(36, Math.max(1, value));
-    this.months.set(months);
+  setDates(dates: ProgramDates): void {
+    this.dates.set(dates);
     this.setup.update((setup) => ({
       ...setup,
-      midPayouts: setup.midPayouts.filter((payout) => payout.month < months),
+      midPayouts: setup.midPayouts.filter((payout) => payout.month < dates.months),
     }));
   }
 
@@ -396,7 +366,11 @@ export class NewProgramDialogComponent {
       const template = this.chosenTemplate();
       if (template) {
         this.setup.set(copySetup(template.setup));
-        this.months.set(template.months);
+        this.dates.set({
+          startDate: template.startDate ?? '',
+          months: template.months,
+          customDates: template.monthDates?.length ? template.monthDates : null,
+        });
         this.workshops.set([...template.workshops]);
         if (!this.programDescription()) this.programDescription.set(template.description ?? '');
       } else if (this.mode() === 'blank') {
@@ -404,6 +378,9 @@ export class NewProgramDialogComponent {
       }
       this.step.set('setup');
     } else if (this.step() === 'setup') {
+      this.showProblem.set(true);
+      if (this.datesProblem()) return;
+      this.showProblem.set(false);
       this.step.set('details');
     }
   }
@@ -415,13 +392,15 @@ export class NewProgramDialogComponent {
   create(): void {
     this.showProblem.set(true);
     if (this.problem()) return;
-    const start = this.startDate();
+    const dates = this.dates();
+    const start = dates.startDate;
     this.programs.addProgram({
       partnerId: this.partnerId(),
       name: this.programName().trim(),
       description: this.programDescription().trim(),
       startDate: start ? new Date(`${start}T00:00`) : null,
-      months: this.months(),
+      months: dates.months,
+      monthDates: dates.customDates ? programDatesFor(dates) : null,
       workshops: this.workshops(),
       setup: this.setup(),
       templateId: this.chosenTemplate()?.id ?? null,

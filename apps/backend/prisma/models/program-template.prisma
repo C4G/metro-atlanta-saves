@@ -5,6 +5,8 @@ model ProgramTemplate {
   name        String
   description String?
   months      Int       @default(6)
+  startDate   String?
+  monthDates  Json?
   setup       Json
   workshops   String[]  @default([])
   tasks       Json      @default("[]")

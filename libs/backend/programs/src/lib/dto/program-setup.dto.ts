@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { SESSION_TIME_ZONES } from '@mas/models';
+import { ISO_DATE_PATTERN, SESSION_TIME_ZONES } from '@mas/models';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -18,6 +18,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { MonthDatesDto } from './month-dates.dto';
 import { MAX_PROGRAM_MONTHS } from './save-monthly-plan.dto';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -225,6 +226,19 @@ export class SaveTemplateDto {
   @Type(() => TemplateSessionDto)
   @ApiProperty({ type: [TemplateSessionDto] })
   sessions!: TemplateSessionDto[];
+
+  @IsOptional()
+  @Matches(ISO_DATE_PATTERN, { message: 'Choose a start date, or leave it blank.' })
+  @ApiPropertyOptional({ type: String, nullable: true, example: '2027-03-01' })
+  startDate?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PROGRAM_MONTHS)
+  @ValidateNested({ each: true })
+  @Type(() => MonthDatesDto)
+  @ApiPropertyOptional({ type: MonthDatesDto, isArray: true, nullable: true })
+  monthDates?: MonthDatesDto[] | null;
 }
 
 export class TemplateFromProgramDto {
