@@ -38,209 +38,218 @@ export const positive = (value: string, fallback: number) => {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let setup = value();
-    <div class="flex flex-col">
-      <h3 [class]="groupClass">Each month <span [class]="groupHintClass">What participants fill in</span></h3>
-
-      <div [class]="rowClass">
+    <div class="flex flex-col gap-4">
+      <section [class]="sectionClass" aria-labelledby="setup-tracking-heading">
+        <h3 id="setup-tracking-heading" [class]="groupClass"><mat-icon class="mas-icon-sm" aria-hidden="true">savings</mat-icon>Savings and tracking</h3>
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">savings</mat-icon>Savings goal <mas-field-help label="Savings goal" text="What participants aim to save. Set an amount for every month, or one total by the end of the program." /></p>
-        </div>
-        <div [class]="controlsClass">
-          <div [class]="segmentClass" role="group" aria-label="Savings goal">
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsRule === 'monthly'" (click)="patch({ savingsRule: 'monthly' })">Every month</button>
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsRule === 'total'" (click)="patch({ savingsRule: 'total' })">Total by the end</button>
-          </div>
-          <label class="relative block w-28">
-            <span class="sr-only">Savings amount</span>
-            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
-            <input #amount [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="setup.savingsAmount" (change)="patch({ savingsAmount: positive(amount.value, setup.savingsAmount) })" />
-          </label>
-          <span class="text-xs text-ink-muted">{{ goalNote() }}</span>
-        </div>
-      </div>
-
-      <div [class]="rowClass">
-        <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">account_balance</mat-icon>Where savings go <mas-field-help label="Where savings go" [text]="whereHelp()" /></p>
-        </div>
-        <div [class]="controlsClass">
-          <div [class]="segmentClass" role="group" aria-label="Where savings go">
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsDestination === 'savings'" (click)="patch({ savingsDestination: 'savings' })">Savings account</button>
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsDestination === 'brokerage'" (click)="patch({ savingsDestination: 'brokerage' })">Brokerage account</button>
-          </div>
-        </div>
-      </div>
-
-      <div [class]="rowClass">
-        <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">trending_up</mat-icon>Income <mas-field-help label="Income" text="Participants enter their income at the start and the end of the program." /></p>
-        </div>
-        <div [class]="controlsClass">
-          <ng-container *ngTemplateOutlet="toggle; context: { on: setup.income, label: 'Income', change: toggleIncome }" />
-        </div>
-      </div>
-
-      <div [class]="rowClass">
-        <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">credit_score</mat-icon>Credit score <mas-field-help label="Credit score" text="Participants enter their credit score in each monthly update. Turning it off hides credit score everywhere in the program." /></p>
-        </div>
-        <div [class]="controlsClass">
-          <ng-container *ngTemplateOutlet="toggle; context: { on: setup.creditScore, label: 'Credit score', change: toggleCredit }" />
-        </div>
-      </div>
-
-      @if (setup.creditScore) {
-        <div [class]="rowClass">
-          <div>
-            <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">redeem</mat-icon>Credit bonus <mas-field-help label="Credit bonus" text="An optional extra payout when a participant’s credit score rises by the points you set. Pay it with the graduation payout or as its own payment." /></p>
-          </div>
-          <div [class]="controlsClass">
-            <div [class]="segmentClass" role="group" aria-label="How the credit bonus is paid">
-              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!setup.creditBonus" (click)="patch({ creditBonus: null })">No credit bonus</button>
-              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!!setup.creditBonus && setup.creditBonusPayment === 'final'" (click)="payBonus('final')">With the graduation payout</button>
-              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!!setup.creditBonus && setup.creditBonusPayment === 'separate'" (click)="payBonus('separate')">As its own payment</button>
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">savings</mat-icon>Savings goal <mas-field-help label="Savings goal" text="What participants aim to save. Set an amount for every month, or one total by the end of the program." /></p>
             </div>
-            @if (setup.creditBonus; as bonus) {
-              <span class="flex items-center gap-2.5">
-                <label class="relative block w-24">
-                  <span class="sr-only">Bonus amount</span>
-                  <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
-                  <input #bonusAmount [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="bonus.amount" (change)="patch({ creditBonus: { amount: positive(bonusAmount.value, bonus.amount), points: bonus.points } })" />
-                </label>
-                <span class="text-xs text-ink-muted">for a rise of</span>
-                <label class="block w-20">
-                  <span class="sr-only">Points</span>
-                  <input #points [class]="fieldClass + ' tabular-nums'" inputmode="numeric" [value]="bonus.points" (change)="patch({ creditBonus: { amount: bonus.amount, points: positive(points.value, bonus.points) } })" />
-                </label>
-                <span class="text-xs text-ink-muted">points or more</span>
-              </span>
-            }
-          </div>
-        </div>
-      }
-
-      <h3 [class]="groupClass + ' mt-2'">Payouts <span [class]="groupHintClass">Paid with a photo of each check</span></h3>
-
-      <div [class]="rowClass">
-        <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">percent</mat-icon>Match <mas-field-help label="Match" text="How the match is worked out: equal to what participants saved, or a fixed amount once they reach the goal. Either way it stops at the cap." /></p>
-        </div>
-        <div [class]="controlsClass">
-          <div [class]="segmentClass" role="group" aria-label="Match">
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.matchRule === 'saved'" (click)="patch({ matchRule: 'saved' })">Equal to what they saved</button>
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.matchRule === 'goal'" (click)="patch({ matchRule: 'goal' })">Fixed, when they reach the goal</button>
-          </div>
-          <span class="text-xs text-ink-muted">up to</span>
-          <label class="relative block w-28">
-            <span class="sr-only">Match cap</span>
-            <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
-            <input #cap [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="setup.matchCap" (change)="patch({ matchCap: positive(cap.value, setup.matchCap) })" />
-          </label>
-        </div>
-      </div>
-
-      <ng-content select="[setupDates]" />
-
-      <div [class]="rowClass">
-        <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">event_repeat</mat-icon>Payout schedule <mas-field-help label="Payout schedule" text="When participants receive the match. Graduation is always the last payout." /></p>
-        </div>
-        <div class="flex min-w-0 flex-col gap-2.5">
-          <ol
-            class="grid gap-1 rounded-xl bg-ink/5 px-3 pb-2 pt-2.5"
-            [style.grid-template-columns]="'repeat(' + track().length + ', minmax(0, 1fr))'"
-            aria-label="Payouts by month"
-          >
-            @for (cell of track(); track cell.month) {
-              <li class="flex flex-col items-center gap-1 text-[0.6875rem] font-bold text-ink-subtle">
-                <span class="h-4 whitespace-nowrap text-xs tabular-nums text-brand-strong">{{ cell.label }}</span>
-                <span
-                  class="relative flex h-3 w-full items-center justify-center before:absolute before:h-0.5 before:bg-outline"
-                  [class.before:left-1/2]="$first"
-                  [class.before:left-0]="!$first"
-                  [class.before:right-1/2]="$last"
-                  [class.before:right-0]="!$last"
-                  aria-hidden="true"
-                >
-                  <span class="relative rounded-full" [class]="cell.pays ? 'h-3 w-3 bg-brand-strong ring-[3px] ring-brand-soft' : 'h-2 w-2 bg-outline'"></span>
-                </span>
-                <span>{{ cell.name }}</span>
-              </li>
-            }
-          </ol>
-          @for (payout of setup.midPayouts; track payout.month; let index = $index) {
-            <div class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-brand/25 bg-surface-raised/70 px-3 py-2.5">
-              <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft/80 text-sm font-black text-brand-strong" aria-hidden="true">{{ index + 1 }}</span>
-              <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
-                <span class="font-bold">After month</span>
-                <span class="inline-flex items-center gap-0.5 rounded-[10px] border border-brand/25 bg-surface-raised/70 p-0.5">
-                  <button type="button" class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40" [attr.aria-label]="'Pay payout ' + (index + 1) + ' a month earlier'" [disabled]="!canMove(payout, -1)" (click)="moveMid(index, -1)">
-                    <mat-icon class="mas-icon-sm" aria-hidden="true">remove</mat-icon>
-                  </button>
-                  <output class="min-w-6 text-center font-bold tabular-nums" aria-live="polite">{{ payout.month }}</output>
-                  <button type="button" class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40" [attr.aria-label]="'Pay payout ' + (index + 1) + ' a month later'" [disabled]="!canMove(payout, 1)" (click)="moveMid(index, 1)">
-                    <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
-                  </button>
-                </span>
-                <label class="relative block w-24">
-                  <span class="sr-only">Amount for payout {{ index + 1 }}</span>
-                  <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
-                  <input #mid [class]="fieldClass + ' min-h-9 pl-7 tabular-nums'" inputmode="decimal" [value]="payout.amount" (change)="updateMid(index, { amount: positive(mid.value, payout.amount) })" />
-                </label>
-                <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-ink-muted">
-                  <input type="checkbox" class="h-4 w-4 accent-brand" [checked]="payout.proof" (change)="updateMid(index, { proof: !payout.proof })" />
-                  Ask for proof they deposited it
-                </label>
+            <div [class]="controlsClass">
+              <div [class]="segmentClass" role="group" aria-label="Savings goal">
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsRule === 'monthly'" (click)="patch({ savingsRule: 'monthly' })">Every month</button>
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsRule === 'total'" (click)="patch({ savingsRule: 'total' })">Total by the end</button>
               </div>
-              <button type="button" [class]="controlSmClass + ' !min-h-8 !w-8 !px-0'" [attr.aria-label]="'Remove payout ' + (index + 1)" (click)="removeMid(index)">
-                <mat-icon class="mas-icon-sm" aria-hidden="true">close</mat-icon>
-              </button>
+              <label class="relative block w-28">
+                <span class="sr-only">Savings amount</span>
+                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
+                <input #amount [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="setup.savingsAmount" (change)="patch({ savingsAmount: positive(amount.value, setup.savingsAmount) })" />
+              </label>
+              <span class="text-xs text-ink-muted">{{ goalNote() }}</span>
+            </div>
+          </div>
+
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">account_balance</mat-icon>Where savings go <mas-field-help label="Where savings go" [text]="whereHelp()" /></p>
+            </div>
+            <div [class]="controlsClass">
+              <div [class]="segmentClass" role="group" aria-label="Where savings go">
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsDestination === 'savings'" (click)="patch({ savingsDestination: 'savings' })">Savings account</button>
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.savingsDestination === 'brokerage'" (click)="patch({ savingsDestination: 'brokerage' })">Brokerage account</button>
+              </div>
+            </div>
+          </div>
+
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">trending_up</mat-icon>Income <mas-field-help label="Income" text="Participants enter their income at the start and the end of the program." /></p>
+            </div>
+            <div [class]="controlsClass">
+              <ng-container *ngTemplateOutlet="toggle; context: { on: setup.income, label: 'Income', change: toggleIncome }" />
+            </div>
+          </div>
+
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">credit_score</mat-icon>Credit score <mas-field-help label="Credit score" text="Participants enter their credit score in each monthly update. Turning it off hides credit score everywhere in the program." /></p>
+            </div>
+            <div [class]="controlsClass">
+              <ng-container *ngTemplateOutlet="toggle; context: { on: setup.creditScore, label: 'Credit score', change: toggleCredit }" />
+            </div>
+          </div>
+
+          @if (setup.creditScore) {
+            <div [class]="rowClass">
+              <div>
+                <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">redeem</mat-icon>Credit bonus <mas-field-help label="Credit bonus" text="An optional extra payout when a participant’s credit score rises by the points you set. Pay it with the graduation payout or as its own payment." /></p>
+              </div>
+              <div [class]="controlsClass">
+                <div [class]="segmentClass" role="group" aria-label="How the credit bonus is paid">
+                  <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!setup.creditBonus" (click)="patch({ creditBonus: null })">No credit bonus</button>
+                  <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!!setup.creditBonus && setup.creditBonusPayment === 'final'" (click)="payBonus('final')">With the graduation payout</button>
+                  <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!!setup.creditBonus && setup.creditBonusPayment === 'separate'" (click)="payBonus('separate')">As its own payment</button>
+                </div>
+                @if (setup.creditBonus; as bonus) {
+                  <span class="flex items-center gap-2.5">
+                    <label class="relative block w-24">
+                      <span class="sr-only">Bonus amount</span>
+                      <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
+                      <input #bonusAmount [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="bonus.amount" (change)="patch({ creditBonus: { amount: positive(bonusAmount.value, bonus.amount), points: bonus.points } })" />
+                    </label>
+                    <span class="text-xs text-ink-muted">for a rise of</span>
+                    <label class="block w-20">
+                      <span class="sr-only">Points</span>
+                      <input #points [class]="fieldClass + ' tabular-nums'" inputmode="numeric" [value]="bonus.points" (change)="patch({ creditBonus: { amount: bonus.amount, points: positive(points.value, bonus.points) } })" />
+                    </label>
+                    <span class="text-xs text-ink-muted">points or more</span>
+                  </span>
+                }
+              </div>
             </div>
           }
-          <div class="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-3 rounded-xl border border-brand/55 bg-brand-soft/25 px-3 py-2.5">
-            <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft/80 text-brand-strong" aria-hidden="true">
-              <mat-icon class="mas-icon-sm">school</mat-icon>
-            </span>
-            <p class="flex flex-wrap gap-x-3 text-sm">
-              <span><span class="font-bold">At graduation</span> · end of month {{ months() }}</span>
-              <span class="text-ink-muted">
-                {{ setup.midPayouts.length ? 'The rest of the match, up to ' + money(rest()) : 'The whole match, up to ' + money(setup.matchCap) }}
-              </span>
-            </p>
-          </div>
-          <button type="button" [class]="controlSmClass + ' self-start'" [disabled]="!canAddMid()" (click)="addMid()">
-            <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
-            Add a payout before graduation
-          </button>
-          <p class="text-xs text-ink-muted">{{ summary() }}</p>
         </div>
-      </div>
+      </section>
 
-      <h3 [class]="groupClass + ' mt-2'">Running the program <span [class]="groupHintClass">How staff work with participants</span></h3>
-
-      <div [class]="rowClass">
+      <section [class]="sectionClass" aria-labelledby="setup-payouts-heading">
+        <h3 id="setup-payouts-heading" [class]="groupClass"><mat-icon class="mas-icon-sm" aria-hidden="true">payments</mat-icon>Match and payouts</h3>
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">forum</mat-icon>Coordinator check-ins <mas-field-help label="Coordinator check-ins" text="Staff record a check-in date and notes for each participant every month, or only when needed." /></p>
-        </div>
-        <div [class]="controlsClass">
-          <div [class]="segmentClass" role="group" aria-label="Coordinator check-ins">
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.checkins === 'required'" (click)="patch({ checkins: 'required' })">Every month</button>
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.checkins === 'optional'" (click)="patch({ checkins: 'optional' })">Optional</button>
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">percent</mat-icon>Match <mas-field-help label="Match" text="How the match is worked out: equal to what participants saved, or a fixed amount once they reach the goal. Either way it stops at the cap." /></p>
+            </div>
+            <div [class]="controlsClass">
+              <div [class]="segmentClass" role="group" aria-label="Match">
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.matchRule === 'saved'" (click)="patch({ matchRule: 'saved' })">Equal to what they saved</button>
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.matchRule === 'goal'" (click)="patch({ matchRule: 'goal' })">Fixed, when they reach the goal</button>
+              </div>
+              <span class="text-xs text-ink-muted">up to</span>
+              <label class="relative block w-28">
+                <span class="sr-only">Match cap</span>
+                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
+                <input #cap [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="setup.matchCap" (change)="patch({ matchCap: positive(cap.value, setup.matchCap) })" />
+              </label>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <div [class]="rowClass">
-        <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">videocam</mat-icon>Sessions <mas-field-help label="Sessions" text="The default format for new sessions. Each session can still be changed." /></p>
-        </div>
-        <div [class]="controlsClass">
-          <div [class]="segmentClass" role="group" aria-label="Session format">
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.sessionFormat === 'in_person'" (click)="patch({ sessionFormat: 'in_person' })">In person</button>
-            <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.sessionFormat === 'hybrid'" (click)="patch({ sessionFormat: 'hybrid' })">Hybrid</button>
+          <ng-content select="[setupDates]" />
+
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">event_repeat</mat-icon>Payout schedule <mas-field-help label="Payout schedule" text="When participants receive the match. Graduation is always the last payout." /></p>
+            </div>
+            <div class="flex min-w-0 flex-col gap-2.5">
+              <ol
+                class="grid gap-1 rounded-xl bg-ink/5 px-3 pb-2 pt-2.5"
+                [style.grid-template-columns]="'repeat(' + track().length + ', minmax(0, 1fr))'"
+                aria-label="Payouts by month"
+              >
+                @for (cell of track(); track cell.month) {
+                  <li class="flex flex-col items-center gap-1 text-[0.6875rem] font-bold text-ink-subtle">
+                    <span class="h-4 whitespace-nowrap text-xs tabular-nums text-brand-strong">{{ cell.label }}</span>
+                    <span
+                      class="relative flex h-3 w-full items-center justify-center before:absolute before:h-0.5 before:bg-outline"
+                      [class.before:left-1/2]="$first"
+                      [class.before:left-0]="!$first"
+                      [class.before:right-1/2]="$last"
+                      [class.before:right-0]="!$last"
+                      aria-hidden="true"
+                    >
+                      <span class="relative rounded-full" [class]="cell.pays ? 'h-3 w-3 bg-brand-strong ring-[3px] ring-brand-soft' : 'h-2 w-2 bg-outline'"></span>
+                    </span>
+                    <span>{{ cell.name }}</span>
+                  </li>
+                }
+              </ol>
+              @for (payout of setup.midPayouts; track payout.month; let index = $index) {
+                <div class="grid grid-cols-[2rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-brand/25 bg-surface-raised/70 px-3 py-2.5">
+                  <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft/80 text-sm font-black text-brand-strong" aria-hidden="true">{{ index + 1 }}</span>
+                  <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+                    <span class="font-bold">After month</span>
+                    <span class="inline-flex items-center gap-0.5 rounded-[10px] border border-brand/25 bg-surface-raised/70 p-0.5">
+                      <button type="button" class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40" [attr.aria-label]="'Pay payout ' + (index + 1) + ' a month earlier'" [disabled]="!canMove(payout, -1)" (click)="moveMid(index, -1)">
+                        <mat-icon class="mas-icon-sm" aria-hidden="true">remove</mat-icon>
+                      </button>
+                      <output class="min-w-6 text-center font-bold tabular-nums" aria-live="polite">{{ payout.month }}</output>
+                      <button type="button" class="flex h-7 w-7 items-center justify-center rounded-lg text-ink-muted hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-40" [attr.aria-label]="'Pay payout ' + (index + 1) + ' a month later'" [disabled]="!canMove(payout, 1)" (click)="moveMid(index, 1)">
+                        <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
+                      </button>
+                    </span>
+                    <label class="relative block w-24">
+                      <span class="sr-only">Amount for payout {{ index + 1 }}</span>
+                      <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
+                      <input #mid [class]="fieldClass + ' min-h-9 pl-7 tabular-nums'" inputmode="decimal" [value]="payout.amount" (change)="updateMid(index, { amount: positive(mid.value, payout.amount) })" />
+                    </label>
+                    <label class="inline-flex cursor-pointer items-center gap-2 text-xs font-bold text-ink-muted">
+                      <input type="checkbox" class="h-4 w-4 accent-brand" [checked]="payout.proof" (change)="updateMid(index, { proof: !payout.proof })" />
+                      Ask for proof they deposited it
+                    </label>
+                  </div>
+                  <button type="button" [class]="controlSmClass + ' !min-h-8 !w-8 !px-0'" [attr.aria-label]="'Remove payout ' + (index + 1)" (click)="removeMid(index)">
+                    <mat-icon class="mas-icon-sm" aria-hidden="true">close</mat-icon>
+                  </button>
+                </div>
+              }
+              <div class="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-3 rounded-xl border border-brand/55 bg-brand-soft/25 px-3 py-2.5">
+                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft/80 text-brand-strong" aria-hidden="true">
+                  <mat-icon class="mas-icon-sm">school</mat-icon>
+                </span>
+                <p class="flex flex-wrap gap-x-3 text-sm">
+                  <span><span class="font-bold">At graduation</span> · end of month {{ months() }}</span>
+                  <span class="text-ink-muted">
+                    {{ setup.midPayouts.length ? 'The rest of the match, up to ' + money(rest()) : 'The whole match, up to ' + money(setup.matchCap) }}
+                  </span>
+                </p>
+              </div>
+              <button type="button" [class]="controlSmClass + ' self-start'" [disabled]="!canAddMid()" (click)="addMid()">
+                <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
+                Add a payout before graduation
+              </button>
+              <p class="text-xs text-ink-muted">{{ summary() }}</p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
+
+      <section [class]="sectionClass" aria-labelledby="setup-running-heading">
+        <h3 id="setup-running-heading" [class]="groupClass"><mat-icon class="mas-icon-sm" aria-hidden="true">groups</mat-icon>Check-ins and sessions</h3>
+        <div>
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">forum</mat-icon>Coordinator check-ins <mas-field-help label="Coordinator check-ins" text="Staff record a check-in date and notes for each participant every month, or only when needed." /></p>
+            </div>
+            <div [class]="controlsClass">
+              <div [class]="segmentClass" role="group" aria-label="Coordinator check-ins">
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.checkins === 'required'" (click)="patch({ checkins: 'required' })">Every month</button>
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.checkins === 'optional'" (click)="patch({ checkins: 'optional' })">Optional</button>
+              </div>
+            </div>
+          </div>
+
+          <div [class]="rowClass">
+            <div>
+              <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">videocam</mat-icon>Sessions <mas-field-help label="Sessions" text="The default format for new sessions. Each session can still be changed." /></p>
+            </div>
+            <div [class]="controlsClass">
+              <div [class]="segmentClass" role="group" aria-label="Session format">
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.sessionFormat === 'in_person'" (click)="patch({ sessionFormat: 'in_person' })">In person</button>
+                <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.sessionFormat === 'hybrid'" (click)="patch({ sessionFormat: 'hybrid' })">Hybrid</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
 
     <ng-template #toggle let-on="on" let-label="label" let-change="change">
@@ -272,8 +281,9 @@ export class SetupEditorComponent {
   readonly segmentClass = SEGMENT + ' flex-wrap';
   readonly segmentButtonClass = SEGMENT_BUTTON;
   readonly controlSmClass = CONTROL_SM;
-  readonly groupClass = 'flex items-baseline justify-between gap-3 pb-1 pt-1 text-xs font-black text-brand-strong';
-  readonly groupHintClass = 'text-xs font-normal text-ink-muted';
+  readonly sectionClass = 'rounded-2xl border border-outline/60 bg-surface-raised/50 px-4 pb-1 pt-3.5 sm:px-5';
+  readonly groupClass =
+    'flex items-center gap-2 border-b border-outline/60 pb-3 text-sm font-bold text-brand-strong [&_mat-icon]:text-brand-strong';
   readonly rowClass = SETUP_ROW;
   readonly titleClass = SETUP_TITLE;
   readonly iconClass = SETUP_ICON;
