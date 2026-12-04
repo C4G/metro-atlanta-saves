@@ -178,7 +178,12 @@ describe('RequirementRemindersService', () => {
       dueAtSnapshot: dueAt,
       reminderDaysBefore: 1,
       programId: 'program-1',
-      requirement: { id: 'requirement-1', dueAt, reminderDaysBefore: 1 },
+      requirement: {
+        id: 'requirement-1',
+        dueAt,
+        reminderDaysBefore: 1,
+        program: { name: 'Career Launch', inactiveAt: null },
+      },
       userOnProgram: {
         user: { email: 'learner@example.com', firstName: 'Sam' },
         requirementStatus: [],
@@ -193,6 +198,48 @@ describe('RequirementRemindersService', () => {
       expect.objectContaining({
         where: { id: 'delivery-1', status: RequirementReminderStatus.PROCESSING },
         data: expect.objectContaining({ status: RequirementReminderStatus.SKIPPED }),
+      }),
+    );
+  });
+
+  it('cancels delivery once the program is inactive', async () => {
+    const dueAt = new Date(Date.now() + 86_400_000);
+    transactionQueryRaw.mockResolvedValueOnce([
+      {
+        id: 'delivery-1',
+        userId: 'learner-1',
+        programId: 'program-1',
+        requirementId: 'requirement-1',
+        dueAtSnapshot: dueAt,
+        reminderDaysBefore: 1,
+      },
+    ]);
+    deliveryFindUnique.mockResolvedValue({
+      id: 'delivery-1',
+      status: RequirementReminderStatus.PROCESSING,
+      attemptCount: 1,
+      dueAtSnapshot: dueAt,
+      reminderDaysBefore: 1,
+      programId: 'program-1',
+      requirement: {
+        id: 'requirement-1',
+        dueAt,
+        reminderDaysBefore: 1,
+        program: { name: 'Career Launch', inactiveAt: new Date() },
+      },
+      userOnProgram: {
+        user: { email: 'learner@example.com', firstName: 'Sam' },
+        requirementStatus: [],
+        program: { requirementCompletions: [] },
+      },
+    });
+
+    await service.dispatchDue();
+
+    expect(sendRequirementDueReminder).not.toHaveBeenCalled();
+    expect(deliveryUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: RequirementReminderStatus.CANCELLED }),
       }),
     );
   });
@@ -216,7 +263,12 @@ describe('RequirementRemindersService', () => {
       dueAtSnapshot: dueAt,
       reminderDaysBefore: 1,
       programId: 'program-1',
-      requirement: { id: 'requirement-1', dueAt, reminderDaysBefore: 1 },
+      requirement: {
+        id: 'requirement-1',
+        dueAt,
+        reminderDaysBefore: 1,
+        program: { name: 'Career Launch', inactiveAt: null },
+      },
       userOnProgram: {
         user: { email: 'learner@example.com', firstName: 'Sam' },
         requirementStatus: [],

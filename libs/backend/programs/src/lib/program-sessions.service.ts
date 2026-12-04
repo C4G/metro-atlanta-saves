@@ -155,6 +155,7 @@ export class ProgramSessionsService {
         reminderDaysBefore: { not: null },
         reminderSentAt: null,
         startsAt: { gt: now, lte: new Date(now.getTime() + 7 * DAY) },
+        program: { inactiveAt: null },
       },
       select: {
         ...SESSION_SELECT,

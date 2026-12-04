@@ -44,8 +44,11 @@ export const PROGRAM_STATUS_LABELS: Record<ProgramCardStatus, string> = {
   closed: 'Closed',
 };
 
-export const joinedProgramStatus = (program: Pick<Program, 'endDate'>, now: Date): ProgramCardStatus =>
-  program.endDate && new Date(program.endDate) < now ? 'archived' : 'active';
+export const programEnded = (program: Pick<Program, 'endDate' | 'inactiveAt'>, now: Date): boolean =>
+  !!program.inactiveAt || (!!program.endDate && new Date(program.endDate) < now);
+
+export const joinedProgramStatus = (program: Pick<Program, 'endDate' | 'inactiveAt'>, now: Date): ProgramCardStatus =>
+  programEnded(program, now) ? 'archived' : 'active';
 
 export const upcomingProgramStatus = (program: Pick<Program, 'startDate'>, now: Date): ProgramCardStatus =>
   program.startDate && new Date(program.startDate) <= now ? 'closed' : 'open';
@@ -76,22 +79,23 @@ export const DIRECTORY_SECTIONS: { key: DirectorySection; title: string; label: 
 ];
 
 export const directorySectionFor = (
-  program: Pick<Program, 'isTemplate' | 'startDate' | 'endDate'>,
+  program: Pick<Program, 'isTemplate' | 'startDate' | 'endDate' | 'inactiveAt'>,
   now: Date,
 ): DirectorySection => {
   if (program.isTemplate) return 'template';
-  if (program.endDate && new Date(program.endDate) < now) return 'inactive';
+  if (programEnded(program, now)) return 'inactive';
   if (program.startDate && new Date(program.startDate) > now) return 'upcoming';
   return 'active';
 };
 
 export const directoryMeta = (
-  program: Pick<Program, 'startDate' | 'endDate'>,
+  program: Pick<Program, 'startDate' | 'endDate' | 'inactiveAt'>,
   section: DirectorySection,
   locale: string,
 ): string => {
   const date = (value: Date | string) => formatDate(value, 'MMM d, y', locale);
   if (section === 'template') return 'Dates are set when cloned';
+  if (section === 'inactive' && program.inactiveAt) return `Made inactive ${date(program.inactiveAt)}`;
   if (section === 'inactive' && program.endDate) return `Ended ${date(program.endDate)}`;
   if (program.startDate && program.endDate) return `${date(program.startDate)} – ${date(program.endDate)}`;
   if (program.startDate) return `${section === 'active' ? 'Started' : 'Starts'} ${date(program.startDate)}`;
@@ -185,8 +189,11 @@ export const ProgramsStore = signalStore(
               status,
               label: PROGRAM_STATUS_LABELS[status],
               isInactive: status === 'archived',
-              meta:
-                status === 'archived' && joined.endDate ? `Ended ${formatDate(joined.endDate, 'MMM d', locale)}` : '',
+              meta: joined.inactiveAt
+                ? 'Inactive'
+                : status === 'archived' && joined.endDate
+                  ? `Ended ${formatDate(joined.endDate, 'MMM d', locale)}`
+                  : '',
             };
           })
           .sort((a, b) => Number(a.isInactive) - Number(b.isInactive));
@@ -495,6 +502,35 @@ export const ProgramsStore = signalStore(
                     {
                       panelClass: 'error',
                     },
+                  );
+                },
+                finalize: () => patchState(store, { programSaving: false }),
+              }),
+            );
+          }),
+        ),
+      ),
+      setProgramActive: rxMethod<{ id: string; active: boolean; onSaved?: () => void }>(
+        pipe(
+          exhaustMap(({ id, active, onSaved }) => {
+            patchState(store, { programSaving: true });
+            return http.put<Program>(`${BASE_URL}/${id}/active`, { active }).pipe(
+              tapResponse({
+                next: (saved) => {
+                  patchState(store, (state) => ({
+                    programs: state.programs.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)),
+                    program: state.program?.id === saved.id ? { ...state.program, ...saved } : state.program,
+                  }));
+                  snackBar.open(active ? 'Program is active again' : 'Program moved to inactive programs', undefined, {
+                    panelClass: 'success',
+                  });
+                  onSaved?.();
+                },
+                error: (resp: HttpErrorResponse) => {
+                  snackBar.open(
+                    resp.error?.message?.[0] || 'We could not change the program status. Please try again.',
+                    undefined,
+                    { panelClass: 'error' },
                   );
                 },
                 finalize: () => patchState(store, { programSaving: false }),

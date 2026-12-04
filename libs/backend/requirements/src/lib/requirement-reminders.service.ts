@@ -291,7 +291,7 @@ export class RequirementRemindersService implements OnApplicationBootstrap {
       where: { id: delivery.id },
       include: {
         requirement: {
-          include: { program: { select: { name: true } } },
+          include: { program: { select: { name: true, inactiveAt: true } } },
         },
         userOnProgram: {
           include: {
@@ -320,7 +320,7 @@ export class RequirementRemindersService implements OnApplicationBootstrap {
       dueAt.getTime() === row.dueAtSnapshot.getTime() &&
       requirement.reminderDaysBefore === row.reminderDaysBefore;
 
-    if (!isCurrentSchedule || !dueAt || dueAt.getTime() <= Date.now()) {
+    if (!isCurrentSchedule || !dueAt || dueAt.getTime() <= Date.now() || requirement.program.inactiveAt) {
       await this.finishWithoutSending(row.id, RequirementReminderStatus.CANCELLED);
       return;
     }
