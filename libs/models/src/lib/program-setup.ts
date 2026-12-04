@@ -56,7 +56,12 @@ const numberOrNull = (value: unknown) => (isNumber(value) ? value : null);
 const textOrNull = (value: unknown) => (isText(value) ? value : null);
 const listOf = (value: unknown) => (Array.isArray(value) ? value.filter(isRecord) : []);
 
-const pick = <T>(saved: Record<string, unknown>, key: keyof ProgramSetup, valid: (value: unknown) => value is T, fallback: T) => {
+const pick = <T>(
+  saved: Record<string, unknown>,
+  key: keyof ProgramSetup,
+  valid: (value: unknown) => value is T,
+  fallback: T,
+) => {
   const value = saved[key];
   return valid(value) ? value : fallback;
 };
@@ -65,7 +70,8 @@ export const resolveSetup = (value: unknown): ProgramSetup => {
   const saved = isRecord(value) ? value : {};
   const defaults = DEFAULT_PROGRAM_SETUP;
   const creditScore = pick(saved, 'creditScore', isFlag, defaults.creditScore);
-  const creditBonus = saved['creditBonus'] === null ? null : pick(saved, 'creditBonus', isCreditBonus, defaults.creditBonus);
+  const creditBonus =
+    saved['creditBonus'] === null ? null : pick(saved, 'creditBonus', isCreditBonus, defaults.creditBonus);
   const midPayouts = Array.isArray(saved['midPayouts']) ? saved['midPayouts'].filter(isMidPayout) : [];
   return {
     savingsRule: pick(saved, 'savingsRule', oneOf<SavingsRule>('monthly', 'total'), defaults.savingsRule),
@@ -130,8 +136,15 @@ export const payoutCountLabel = (setup: ProgramSetup) => {
   return count === 1 ? '1 payout' : count + ' payouts';
 };
 
+const knownStageLabel = (stage: string) => {
+  if (stage === FINAL_STAGE) return 'At graduation';
+  if (stage === CREDIT_BONUS_STAGE) return 'Credit bonus';
+  const month = /^month-(\d+)$/.exec(stage)?.[1];
+  return month ? `After month ${month}` : 'Payout';
+};
+
 export const stageLabel = (setup: ProgramSetup, stage: string) =>
-  payoutStages(setup).find(({ key }) => key === stage)?.label ?? 'Payout';
+  payoutStages(setup).find(({ key }) => key === stage)?.label ?? knownStageLabel(stage);
 
 export const finalPayoutCap = (setup: ProgramSetup) =>
   Math.max(setup.matchCap - setup.midPayouts.reduce((sum, payout) => sum + payout.amount, 0), 0);

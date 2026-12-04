@@ -3,7 +3,7 @@ import { DEFAULT_PROGRAM_SETUP, ProgramSetup } from '@mas/models';
 import { nextMidMonth, payoutSummary, positive, SetupEditorComponent } from './setup-editor.component';
 import { setupSummaryRows } from './setup-summary.component';
 import { addWorkshop } from './workshops-editor.component';
-import { stageChoices } from '../manage/record-payment-dialog.component';
+import { stageChoices } from '../manage/payment-form.component';
 import { checkinDate, workshopProgress } from '../manage/participant-tracker.component';
 
 const setup = (overrides: Partial<ProgramSetup> = {}): ProgramSetup => ({ ...DEFAULT_PROGRAM_SETUP, ...overrides });

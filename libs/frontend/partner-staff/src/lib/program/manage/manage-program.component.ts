@@ -186,7 +186,7 @@ type Person = {
               <mat-icon class="mas-icon-md text-ink-muted" aria-hidden="true">
                 {{ person.paymentId ? 'receipt' : 'payments' }}
               </mat-icon>
-              {{ person.paymentId ? 'View payment' : 'Record payment' }}
+              {{ person.paymentId ? 'Payments' : 'Record payment' }}
             </button>
             <span class="mx-1 my-1.5 h-px bg-outline/55" role="separator"></span>
           }

@@ -72,7 +72,7 @@ export const ManageProgramStore = signalStore(
           email: user.email,
           isParticipant: true,
           record: user,
-          paymentId: payments.byParticipant().get(user.userId)?.id ?? null,
+          paymentId: payments.allByParticipant().get(user.userId)?.[0]?.id ?? null,
         })),
       );
       const allyPeople = computed(() =>
