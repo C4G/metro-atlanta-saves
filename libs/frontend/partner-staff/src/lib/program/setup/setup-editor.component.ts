@@ -2,13 +2,13 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { CreditBonusPayment, finalPayoutCap, MidPayout, ProgramSetup } from '@mas/models';
+import { FieldHelpComponent } from '../ui/field-help.component';
 import { CONTROL_SM, FIELD, SEGMENT, SEGMENT_BUTTON } from '../ui/staff-ui';
 
 export const SETUP_ROW =
   'grid gap-x-5 gap-y-2.5 border-t border-outline/50 py-3.5 first:border-t-0 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]';
 export const SETUP_TITLE = 'flex items-center gap-2 text-sm font-bold';
 export const SETUP_ICON = 'mas-icon-sm text-ink-muted';
-export const SETUP_WHY = 'mt-0.5 text-xs text-ink-muted';
 
 export const money = (value: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
@@ -34,7 +34,7 @@ export const positive = (value: string, fallback: number) => {
 
 @Component({
   selector: 'mas-setup-editor',
-  imports: [MatIcon, NgTemplateOutlet],
+  imports: [FieldHelpComponent, MatIcon, NgTemplateOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let setup = value();
@@ -43,8 +43,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">savings</mat-icon>Savings goal</p>
-          <p [class]="whyClass">What participants aim to save</p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">savings</mat-icon>Savings goal <mas-field-help label="Savings goal" text="What participants aim to save. Set an amount for every month, or one total by the end of the program." /></p>
         </div>
         <div [class]="controlsClass">
           <div [class]="segmentClass" role="group" aria-label="Savings goal">
@@ -62,10 +61,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">account_balance</mat-icon>Where savings go</p>
-          <p [class]="whyClass">
-            {{ setup.savingsDestination === 'brokerage' ? 'Participants upload a brokerage statement' : 'Participants upload a bank receipt' }}
-          </p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">account_balance</mat-icon>Where savings go <mas-field-help label="Where savings go" [text]="whereHelp()" /></p>
         </div>
         <div [class]="controlsClass">
           <div [class]="segmentClass" role="group" aria-label="Where savings go">
@@ -77,8 +73,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">trending_up</mat-icon>Income</p>
-          <p [class]="whyClass">Asked at the start and the end</p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">trending_up</mat-icon>Income <mas-field-help label="Income" text="Participants enter their income at the start and the end of the program." /></p>
         </div>
         <div [class]="controlsClass">
           <ng-container *ngTemplateOutlet="toggle; context: { on: setup.income, label: 'Income', change: toggleIncome }" />
@@ -87,8 +82,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">credit_score</mat-icon>Credit score</p>
-          <p [class]="whyClass">Asked every month</p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">credit_score</mat-icon>Credit score <mas-field-help label="Credit score" text="Participants enter their credit score in each monthly update. Turning it off hides credit score everywhere in the program." /></p>
         </div>
         <div [class]="controlsClass">
           <ng-container *ngTemplateOutlet="toggle; context: { on: setup.creditScore, label: 'Credit score', change: toggleCredit }" />
@@ -98,10 +92,7 @@ export const positive = (value: string, fallback: number) => {
       @if (setup.creditScore) {
         <div [class]="rowClass">
           <div>
-            <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">redeem</mat-icon>Credit bonus</p>
-            <p [class]="whyClass">
-              {{ setup.creditBonus ? 'Paid when a participant’s score rises enough' : 'No bonus is paid for a higher score' }}
-            </p>
+            <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">redeem</mat-icon>Credit bonus <mas-field-help label="Credit bonus" text="An optional extra payout when a participant’s credit score rises by the points you set. Pay it with the graduation payout or as its own payment." /></p>
           </div>
           <div [class]="controlsClass">
             <div [class]="segmentClass" role="group" aria-label="How the credit bonus is paid">
@@ -132,8 +123,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">percent</mat-icon>Match</p>
-          <p [class]="whyClass">How the match is worked out</p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">percent</mat-icon>Match <mas-field-help label="Match" text="How the match is worked out: equal to what participants saved, or a fixed amount once they reach the goal. Either way it stops at the cap." /></p>
         </div>
         <div [class]="controlsClass">
           <div [class]="segmentClass" role="group" aria-label="Match">
@@ -153,8 +143,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">event_repeat</mat-icon>Payout schedule</p>
-          <p [class]="whyClass">When participants receive the match. Graduation is always the last payout.</p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">event_repeat</mat-icon>Payout schedule <mas-field-help label="Payout schedule" text="When participants receive the match. Graduation is always the last payout." /></p>
         </div>
         <div class="flex min-w-0 flex-col gap-2.5">
           <ol
@@ -231,8 +220,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">forum</mat-icon>Coordinator check-ins</p>
-          <p [class]="whyClass">A date and notes each month</p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">forum</mat-icon>Coordinator check-ins <mas-field-help label="Coordinator check-ins" text="Staff record a check-in date and notes for each participant every month, or only when needed." /></p>
         </div>
         <div [class]="controlsClass">
           <div [class]="segmentClass" role="group" aria-label="Coordinator check-ins">
@@ -244,8 +232,7 @@ export const positive = (value: string, fallback: number) => {
 
       <div [class]="rowClass">
         <div>
-          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">videocam</mat-icon>Sessions</p>
-          <p [class]="whyClass">The default for new sessions</p>
+          <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">videocam</mat-icon>Sessions <mas-field-help label="Sessions" text="The default format for new sessions. Each session can still be changed." /></p>
         </div>
         <div [class]="controlsClass">
           <div [class]="segmentClass" role="group" aria-label="Session format">
@@ -290,7 +277,11 @@ export class SetupEditorComponent {
   readonly rowClass = SETUP_ROW;
   readonly titleClass = SETUP_TITLE;
   readonly iconClass = SETUP_ICON;
-  readonly whyClass = SETUP_WHY;
+  readonly whereHelp = computed(() =>
+    this.value().savingsDestination === 'brokerage'
+      ? 'Where participants keep their savings. They upload a brokerage statement each month as proof.'
+      : 'Where participants keep their savings. They upload a bank receipt each month as proof.',
+  );
   readonly controlsClass = 'flex min-w-0 flex-wrap items-center gap-2.5';
 
   readonly rest = computed(() => finalPayoutCap(this.value()));

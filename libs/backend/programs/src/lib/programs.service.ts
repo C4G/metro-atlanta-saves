@@ -219,6 +219,8 @@ export class ProgramsService {
             name: true,
           },
         },
+        partner: { select: { name: true } },
+        template: { select: { name: true } },
       },
     });
   }
@@ -259,6 +261,8 @@ export class ProgramsService {
             name: true,
           },
         },
+        partner: { select: { name: true } },
+        template: { select: { name: true } },
       },
     });
   }
@@ -319,6 +323,8 @@ export class ProgramsService {
             name: true,
           },
         },
+        partner: { select: { name: true } },
+        template: { select: { name: true } },
       },
     });
   }

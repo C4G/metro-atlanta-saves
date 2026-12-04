@@ -103,7 +103,6 @@ describe('SetupEditorComponent', () => {
 
     fixture.componentRef.setInput('value', changes.at(-1));
     fixture.detectChanges();
-    expect(element.textContent).toContain('No bonus is paid for a higher score');
     expect(button('No credit bonus').getAttribute('aria-pressed')).toBe('true');
     button('As its own payment').click();
     expect(changes.at(-1)).toEqual(
@@ -118,6 +117,15 @@ describe('SetupEditorComponent', () => {
     amount.value = '150';
     amount.dispatchEvent(new Event('change'));
     expect(changes.at(-1)?.creditBonus).toEqual({ amount: 150, points: 30 });
+  });
+
+  it('keeps each explanation behind its info icon', () => {
+    const { fixture, element, button } = render(setup());
+    expect(element.textContent).not.toContain('What participants aim to save');
+    button('About savings goal').click();
+    fixture.detectChanges();
+    expect(document.body.textContent).toContain('What participants aim to save');
+    expect(button('About savings goal').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('adds a payout before graduation and moves it between months', () => {
