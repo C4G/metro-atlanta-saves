@@ -90,10 +90,34 @@ describe('SetupEditorComponent', () => {
   it('turns the credit score off and on, with or without a bonus', () => {
     const { changes, button, element } = render(setup());
     expect(element.textContent).toContain('$600 over 6 months');
-    button('No bonus').click();
+    button('No credit bonus').click();
     expect(changes.at(-1)?.creditBonus).toBeNull();
     button('Credit score').click();
     expect(changes.at(-1)).toEqual(expect.objectContaining({ creditScore: false, creditBonus: null }));
+  });
+
+  it('offers no credit bonus next to the ways of paying it', () => {
+    const { changes, button, fixture, element } = render(setup());
+    button('No credit bonus').click();
+    expect(changes.at(-1)?.creditBonus).toBeNull();
+
+    fixture.componentRef.setInput('value', changes.at(-1));
+    fixture.detectChanges();
+    expect(element.textContent).toContain('No bonus is paid for a higher score');
+    expect(button('No credit bonus').getAttribute('aria-pressed')).toBe('true');
+    button('As its own payment').click();
+    expect(changes.at(-1)).toEqual(
+      expect.objectContaining({ creditBonus: { amount: 100, points: 30 }, creditBonusPayment: 'separate' }),
+    );
+
+    fixture.componentRef.setInput('value', changes.at(-1));
+    fixture.detectChanges();
+    const amount = Array.from(element.querySelectorAll('label'))
+      .find((label) => label.textContent?.includes('Bonus amount'))
+      ?.querySelector('input') as HTMLInputElement;
+    amount.value = '150';
+    amount.dispatchEvent(new Event('change'));
+    expect(changes.at(-1)?.creditBonus).toEqual({ amount: 150, points: 30 });
   });
 
   it('adds a payout before graduation and moves it between months', () => {

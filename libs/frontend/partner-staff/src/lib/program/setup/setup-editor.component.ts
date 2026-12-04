@@ -1,7 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { finalPayoutCap, MidPayout, ProgramSetup } from '@mas/models';
+import { CreditBonusPayment, finalPayoutCap, MidPayout, ProgramSetup } from '@mas/models';
 import { CONTROL_SM, FIELD, SEGMENT, SEGMENT_BUTTON } from '../ui/staff-ui';
 
 export const SETUP_ROW =
@@ -78,31 +78,10 @@ export const positive = (value: string, fallback: number) => {
       <div [class]="rowClass">
         <div>
           <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">credit_score</mat-icon>Credit score</p>
-          <p [class]="whyClass">Asked every month. On for new programs.</p>
+          <p [class]="whyClass">Asked every month. Set a bonus under Payouts.</p>
         </div>
         <div [class]="controlsClass">
           <ng-container *ngTemplateOutlet="toggle; context: { on: setup.creditScore, label: 'Credit score', change: toggleCredit }" />
-          @if (setup.creditScore) {
-            <div [class]="segmentClass" role="group" aria-label="Credit bonus">
-              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!setup.creditBonus" (click)="patch({ creditBonus: null })">No bonus</button>
-              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!!setup.creditBonus" (click)="patch({ creditBonus: setup.creditBonus ?? { amount: 100, points: 30 } })">Bonus</button>
-            </div>
-            @if (setup.creditBonus; as bonus) {
-              <label class="relative block w-24">
-                <span class="sr-only">Bonus amount</span>
-                <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
-                <input #bonusAmount [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="bonus.amount" (change)="patch({ creditBonus: { amount: positive(bonusAmount.value, bonus.amount), points: bonus.points } })" />
-              </label>
-              <span class="text-xs text-ink-muted">for a rise of</span>
-              <label class="block w-20">
-                <span class="sr-only">Points</span>
-                <input #points [class]="fieldClass + ' tabular-nums'" inputmode="numeric" [value]="bonus.points" (change)="patch({ creditBonus: { amount: bonus.amount, points: positive(points.value, bonus.points) } })" />
-              </label>
-              <span class="text-xs text-ink-muted">points or more</span>
-            } @else {
-              <span class="text-xs text-ink-muted">Scores are tracked without a bonus</span>
-            }
-          }
         </div>
       </div>
 
@@ -215,17 +194,35 @@ export const positive = (value: string, fallback: number) => {
         </div>
       </div>
 
-      @if (setup.creditScore && setup.creditBonus) {
+      @if (setup.creditScore) {
         <div [class]="rowClass">
           <div>
             <p [class]="titleClass"><mat-icon [class]="iconClass" aria-hidden="true">redeem</mat-icon>Credit bonus</p>
-            <p [class]="whyClass">How the {{ money(setup.creditBonus.amount) }} is paid</p>
+            <p [class]="whyClass">
+              {{ setup.creditBonus ? 'Paid when a participant’s score rises enough' : 'No bonus is paid for a higher score' }}
+            </p>
           </div>
           <div [class]="controlsClass">
             <div [class]="segmentClass" role="group" aria-label="How the credit bonus is paid">
-              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.creditBonusPayment === 'final'" (click)="patch({ creditBonusPayment: 'final' })">With the graduation payout</button>
-              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="setup.creditBonusPayment === 'separate'" (click)="patch({ creditBonusPayment: 'separate' })">As its own payment</button>
+              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!setup.creditBonus" (click)="patch({ creditBonus: null })">No credit bonus</button>
+              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!!setup.creditBonus && setup.creditBonusPayment === 'final'" (click)="payBonus('final')">With the graduation payout</button>
+              <button type="button" [class]="segmentButtonClass" [attr.aria-pressed]="!!setup.creditBonus && setup.creditBonusPayment === 'separate'" (click)="payBonus('separate')">As its own payment</button>
             </div>
+            @if (setup.creditBonus; as bonus) {
+              <span class="flex items-center gap-2.5">
+                <label class="relative block w-24">
+                  <span class="sr-only">Bonus amount</span>
+                  <span class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted" aria-hidden="true">$</span>
+                  <input #bonusAmount [class]="fieldClass + ' pl-7 tabular-nums'" inputmode="decimal" [value]="bonus.amount" (change)="patch({ creditBonus: { amount: positive(bonusAmount.value, bonus.amount), points: bonus.points } })" />
+                </label>
+                <span class="text-xs text-ink-muted">for a rise of</span>
+                <label class="block w-20">
+                  <span class="sr-only">Points</span>
+                  <input #points [class]="fieldClass + ' tabular-nums'" inputmode="numeric" [value]="bonus.points" (change)="patch({ creditBonus: { amount: bonus.amount, points: positive(points.value, bonus.points) } })" />
+                </label>
+                <span class="text-xs text-ink-muted">points or more</span>
+              </span>
+            }
           </div>
         </div>
       }
@@ -324,6 +321,10 @@ export class SetupEditorComponent {
       creditScore: !this.value().creditScore,
       creditBonus: this.value().creditScore ? null : { amount: 100, points: 30 },
     });
+  payBonus(creditBonusPayment: CreditBonusPayment): void {
+    this.patch({ creditBonusPayment, creditBonus: this.value().creditBonus ?? { amount: 100, points: 30 } });
+  }
+
   readonly toggleIncome = () => this.patch({ income: !this.value().income });
 
   patch(changes: Partial<ProgramSetup>): void {
