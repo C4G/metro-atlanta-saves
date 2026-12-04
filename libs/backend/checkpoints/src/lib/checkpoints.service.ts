@@ -11,6 +11,8 @@ import { PrismaService } from '@mas/backend-prisma';
 import { MailService } from '@mas/backend-mail';
 import { SaveMonthlyProgressDto } from './dto/save-monthly-progress.dto';
 
+const CONFIRMER = { select: { firstName: true, lastName: true } } as const;
+
 @Injectable()
 export class CheckpointsService {
   private readonly logger = new Logger(CheckpointsService.name);
@@ -67,7 +69,6 @@ export class CheckpointsService {
             const existing = entries[0];
             const data = body
               ? {
-                  savedMoney: body.savedMoney,
                   creditScore: body.creditScore ?? null,
                   application: body.application?.trim() || null,
                 }
@@ -95,10 +96,10 @@ export class CheckpointsService {
     throw new BadRequestException('We could not save your progress. Please try again.');
   }
 
-  async create(checkpoint: CreateCheckpointDto) {
+  async create(checkpoint: CreateCheckpointDto, staffId: string) {
     try {
       const createdCheckpoint = await this.prismaService.checkpoint.create({
-        data: checkpoint,
+        data: { ...checkpoint, ...this.confirmedBy(checkpoint.savedMoney, staffId) },
       });
       return createdCheckpoint;
     } catch (error: any) {
@@ -144,10 +145,10 @@ export class CheckpointsService {
     }, {});
   }
 
-  async update(id: string, body: Partial<CreateCheckpointDto>) {
+  async update(id: string, body: Partial<CreateCheckpointDto>, staffId: string) {
     return await this.prismaService.checkpoint.update({
       where: { id },
-      data: { ...body, updatedAt: new Date() },
+      data: { ...body, ...this.confirmedBy(body.savedMoney, staffId), updatedAt: new Date() },
     });
   }
 
@@ -169,57 +170,66 @@ export class CheckpointsService {
     }
   }
 
-  async approve(id: string) {
-    const checkpoint = await this.prismaService.checkpoint.findUnique({
-      where: { id },
-      include: { images: true },
-    });
-
-    if (checkpoint) {
-      // Update all images for this checkpoint to verified
-      await this.prismaService.image.updateMany({
-        where: { checkpointId: id },
-        data: { imageVerified: true },
-      });
-
-      const user = await this.prismaService.user.findUnique({
-        where: { id: checkpoint.userId },
-      });
-      if (user) {
-        try {
-          await this.mailService.sendCheckpointImageChanged(true, user.email, checkpoint.name);
-        } catch (error) {
-          this.logger.error('Receipt review saved, but approval email could not be sent.', error);
-        }
-      }
+  async approve(id: string, savedMoney: number, staffId: string) {
+    const [, checkpoint] = await this.prismaService.$transaction([
+      this.prismaService.image.updateMany({ where: { checkpointId: id }, data: { imageVerified: true } }),
+      this.prismaService.checkpoint.update({
+        where: { id },
+        data: {
+          savedMoney,
+          savingsConfirmedAt: new Date(),
+          savingsConfirmedById: staffId,
+          savingsRejectedAt: null,
+          updatedAt: new Date(),
+        },
+        include: { images: true, user: { select: { email: true } }, savingsConfirmedBy: CONFIRMER },
+      }),
+    ]);
+    const { user, ...saved } = checkpoint;
+    try {
+      await this.mailService.sendCheckpointImageChanged(true, user.email, checkpoint.name);
+    } catch (error) {
+      this.logger.error('Receipt review saved, but approval email could not be sent.', error);
     }
-    return checkpoint;
+    return saved;
   }
 
   async reject(id: string) {
-    const checkpoint = await this.prismaService.checkpoint.findUnique({
-      where: { id },
-      include: { images: true },
-    });
-
-    if (checkpoint) {
-      // Update all images for this checkpoint to not verified
-      await this.prismaService.image.updateMany({
-        where: { checkpointId: id },
-        data: { imageVerified: false },
-      });
-
-      const user = await this.prismaService.user.findUnique({
-        where: { id: checkpoint.userId },
-      });
-      if (user) {
-        try {
-          await this.mailService.sendCheckpointImageChanged(false, user.email, checkpoint.name);
-        } catch (error) {
-          this.logger.error('Receipt review saved, but update email could not be sent.', error);
-        }
-      }
+    const [, checkpoint] = await this.prismaService.$transaction([
+      this.prismaService.image.updateMany({ where: { checkpointId: id }, data: { imageVerified: false } }),
+      this.prismaService.checkpoint.update({
+        where: { id },
+        data: {
+          savedMoney: null,
+          savingsConfirmedAt: null,
+          savingsConfirmedById: null,
+          savingsRejectedAt: new Date(),
+          updatedAt: new Date(),
+        },
+        include: { images: true, user: { select: { email: true } }, savingsConfirmedBy: CONFIRMER },
+      }),
+    ]);
+    const { user, ...saved } = checkpoint;
+    try {
+      await this.mailService.sendCheckpointImageChanged(false, user.email, checkpoint.name);
+    } catch (error) {
+      this.logger.error('Receipt review saved, but update email could not be sent.', error);
     }
-    return checkpoint;
+    return saved;
+  }
+
+  async updateSavings(id: string, savedMoney: number, staffId: string) {
+    return this.prismaService.checkpoint.update({
+      where: { id },
+      data: { savedMoney, savingsConfirmedAt: new Date(), savingsConfirmedById: staffId, updatedAt: new Date() },
+      include: { images: true, savingsConfirmedBy: CONFIRMER },
+    });
+  }
+
+  confirmedBy(savedMoney: number | null | undefined, staffId: string) {
+    if (savedMoney === undefined) return {};
+    return savedMoney === null
+      ? { savingsConfirmedAt: null, savingsConfirmedById: null }
+      : { savingsConfirmedAt: new Date(), savingsConfirmedById: staffId };
   }
 }

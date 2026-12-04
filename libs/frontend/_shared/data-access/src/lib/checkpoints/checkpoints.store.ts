@@ -9,10 +9,7 @@ import { type Checkpoint } from '@mas/prisma-client/browser';
 import { MatDialog } from '@angular/material/dialog';
 import { formatCurrency } from '@angular/common';
 
-type AddCheckpoint = Omit<
-  Checkpoint,
-  'id' | 'userId' | 'createdAt' | 'updatedAt' | 'programId' | 'imageId' | 'imageVerified'
->;
+type AddCheckpoint = Pick<Checkpoint, 'name' | 'creditScore' | 'application'> & Partial<Pick<Checkpoint, 'savedMoney'>>;
 
 type CheckpointState = {
   programId: string | null;
