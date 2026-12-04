@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -54,11 +53,8 @@ export class ProgramsController {
     if (validateUserAnyRole(request, id)) {
       throw new UnauthorizedException(['You can only create programs for your partner.']);
     }
-    if (!createProgramDto.templateId) {
-      throw new BadRequestException(['Choose a template to start the program from.']);
-    }
-    const { setup: _setup, isTemplate: _isTemplate, ...fromTemplate } = createProgramDto;
-    return this.programsService.create(id, fromTemplate);
+    const { isTemplate: _isTemplate, ...program } = createProgramDto;
+    return this.programsService.create(id, program);
   }
 
   @UseGuards(RoleGuard)

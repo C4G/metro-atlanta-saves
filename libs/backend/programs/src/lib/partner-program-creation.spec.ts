@@ -1,4 +1,4 @@
-import { BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { UnauthorizedException } from '@nestjs/common';
 
 jest.mock('@mas/backend-prisma', () => ({ PrismaService: class {} }));
 jest.mock('@mas/backend-shared', () => ({
@@ -20,20 +20,12 @@ describe('Partner staff creating programs', () => {
 
   beforeEach(() => create.mockReset());
 
-  it('creates a program for their partner from a template, keeping the template setup', () => {
-    controller.create(request('Partner_Staff'), 'partner-1', {
-      ...body,
-      setup: { creditScore: false } as never,
-      isTemplate: true,
-    });
-    expect(create).toHaveBeenCalledWith('partner-1', body);
-  });
-
-  it('needs a template', () => {
-    expect(() =>
-      controller.create(request('Partner_Staff'), 'partner-1', { name: 'Blank', partnerId: 'partner-1' }),
-    ).toThrow(BadRequestException);
-    expect(create).not.toHaveBeenCalled();
+  it('creates a program for their partner, blank or from a template, with their own setup', () => {
+    const blank = { name: 'Blank', partnerId: 'partner-1', setup: { creditScore: false } as never };
+    controller.create(request('Partner_Staff'), 'partner-1', { ...blank, isTemplate: true });
+    expect(create).toHaveBeenCalledWith('partner-1', blank);
+    controller.create(request('Partner_Staff'), 'partner-1', body);
+    expect(create).toHaveBeenLastCalledWith('partner-1', body);
   });
 
   it('only creates programs for their own partner', () => {

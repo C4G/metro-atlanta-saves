@@ -144,39 +144,35 @@ describe('NewProgramDialogComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/partner-staff/programs', 'program-9', 'manage']);
   });
 
-  it('lets partner staff start only from a template, for their own partner', () => {
+  it('gives partner staff the same steps, for their own partner', () => {
     isAdmin.set(false);
     templates.set([template]);
     const { fixture, element } = setup();
     const dialog = fixture.componentInstance;
-    expect(element.textContent).not.toContain('Start blank');
-    expect(dialog.mode()).toBe('template');
+    expect(element.textContent).toContain('Start blank');
     expect(getPartners).not.toHaveBeenCalled();
-    expect(dialog.canContinue()).toBe(false);
 
-    click(element, 'Wealth Builders United');
-    fixture.detectChanges();
     click(element, 'Continue');
     fixture.detectChanges();
-    expect(element.querySelector('mas-setup-editor')).toBeNull();
-    expect(element.querySelector('mas-setup-summary')).not.toBeNull();
-    expect(element.textContent).toContain('Only admins can change the setup.');
+    expect(element.querySelector('mas-setup-editor')).not.toBeNull();
 
     click(element, 'Continue');
     fixture.detectChanges();
     expect(element.querySelector('#new-program-partner')).toBeNull();
-    dialog.programName.set('WBU Cohort 5');
+    dialog.programName.set('Fall cohort');
     dialog.create();
     expect(addProgram.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ partnerId: 'partner-7', templateId: 'template-1' }),
+      expect.objectContaining({ partnerId: 'partner-7', templateId: null, name: 'Fall cohort' }),
     );
   });
 
-  it('tells partner staff to ask an admin when there are no templates', () => {
+  it('tells partner staff that only admins create templates', () => {
     isAdmin.set(false);
     templates.set([]);
-    const { element } = setup();
-    expect(element.textContent).toContain('only admins can create templates');
-    expect(element.textContent).not.toContain('Start blank instead');
+    const { fixture, element } = setup();
+    click(element, 'Start from a template');
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Only admins can create templates.');
+    expect(element.textContent).toContain('Start blank instead');
   });
 });

@@ -21,7 +21,6 @@ import {
   programDatesProblem,
 } from '../../program/setup/program-dates-editor.component';
 import { SetupEditorComponent } from '../../program/setup/setup-editor.component';
-import { SetupSummaryComponent } from '../../program/setup/setup-summary.component';
 import { WorkshopsEditorComponent } from '../../program/setup/workshops-editor.component';
 import { CONTROL, CONTROL_SOLID, FIELD, LABEL } from '../../program/ui/staff-ui';
 import { WindowFrameComponent } from '../../program/ui/window-frame.component';
@@ -59,7 +58,6 @@ export const programEndLabel = (start: string, months: number, locale: string) =
     MatIcon,
     ProgramDatesEditorComponent,
     SetupEditorComponent,
-    SetupSummaryComponent,
     SpinnerComponent,
     WindowFrameComponent,
     WorkshopsEditorComponent,
@@ -104,40 +102,34 @@ export const programEndLabel = (start: string, months: number, locale: string) =
       <div class="flex flex-col gap-3.5 p-4 sm:p-5">
         @switch (step()) {
           @case ('start') {
-            @if (!isAdmin()) {
-              <p class="text-sm text-ink-muted">
-                Choose a template. The new program copies its setup, details, workshops, tasks and sessions.
-              </p>
-            } @else {
-              <div class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="How to start">
-                <button
-                  type="button"
-                  role="radio"
-                  [class]="startCard"
-                  [attr.aria-checked]="mode() === 'blank'"
-                  (click)="mode.set('blank')"
-                >
-                  <span class="flex items-center gap-2 text-base font-bold">
-                    <mat-icon aria-hidden="true">edit_note</mat-icon>
-                    Start blank
-                  </span>
-                  <span class="text-xs text-ink-muted">Credit score is on; everything else uses simple defaults.</span>
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  [class]="startCard"
-                  [attr.aria-checked]="mode() === 'template'"
-                  (click)="mode.set('template')"
-                >
-                  <span class="flex items-center gap-2 text-base font-bold">
-                    <mat-icon aria-hidden="true">layers</mat-icon>
-                    Start from a template
-                  </span>
-                  <span class="text-xs text-ink-muted">Copies its setup, details, workshops, tasks and sessions.</span>
-                </button>
-              </div>
-            }
+            <div class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="How to start">
+              <button
+                type="button"
+                role="radio"
+                [class]="startCard"
+                [attr.aria-checked]="mode() === 'blank'"
+                (click)="mode.set('blank')"
+              >
+                <span class="flex items-center gap-2 text-base font-bold">
+                  <mat-icon aria-hidden="true">edit_note</mat-icon>
+                  Start blank
+                </span>
+                <span class="text-xs text-ink-muted">Credit score is on; everything else uses simple defaults.</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                [class]="startCard"
+                [attr.aria-checked]="mode() === 'template'"
+                (click)="mode.set('template')"
+              >
+                <span class="flex items-center gap-2 text-base font-bold">
+                  <mat-icon aria-hidden="true">layers</mat-icon>
+                  Start from a template
+                </span>
+                <span class="text-xs text-ink-muted">Copies its setup, details, workshops, tasks and sessions.</span>
+              </button>
+            </div>
             @if (mode() === 'template') {
               @if (templates.loading() && !templates.loaded()) {
                 <p class="flex items-center gap-2 text-sm text-ink-muted" role="status">
@@ -181,19 +173,17 @@ export const programEndLabel = (start: string, months: number, locale: string) =
                 >
                   <mat-icon class="!h-8 !w-8 !text-[2rem] text-ink-subtle" aria-hidden="true">layers</mat-icon>
                   <p class="text-sm font-bold">No templates yet</p>
-                  @if (isAdmin()) {
-                    <p class="max-w-md text-sm text-ink-muted">
+                  <p class="max-w-md text-sm text-ink-muted">
+                    @if (isAdmin()) {
                       Templates are saved from a program’s Setup tab, or created in Admin settings → Program templates.
                       Start blank for now, then save this program as a template when it’s ready.
-                    </p>
-                    <button type="button" [class]="solidClass + ' mt-1'" (click)="mode.set('blank')">
-                      Start blank instead
-                    </button>
-                  } @else {
-                    <p class="max-w-md text-sm text-ink-muted">
-                      New programs start from a template, and only admins can create templates. Ask an admin to add one.
-                    </p>
-                  }
+                    } @else {
+                      Only admins can create templates. Start blank and set the program up yourself.
+                    }
+                  </p>
+                  <button type="button" [class]="solidClass + ' mt-1'" (click)="mode.set('blank')">
+                    Start blank instead
+                  </button>
                 </div>
               }
             }
@@ -205,53 +195,18 @@ export const programEndLabel = (start: string, months: number, locale: string) =
                 <span>
                   Filled in from
                   <b>{{ template.name }}</b>
-                  .
-                  {{
-                    isAdmin()
-                      ? 'Changes here apply to this program only.'
-                      : 'Choose this program’s dates. The setup stays as the template has it.'
-                  }}
+                  . Changes here apply to this program only.
                 </span>
               </p>
             }
-            @if (isAdmin()) {
-              <mas-setup-editor [value]="setup()" [months]="dates().months" (valueChange)="setup.set($event)">
-                <mas-program-dates-editor
-                  setupDates
-                  idPrefix="new-program"
-                  [value]="dates()"
-                  (valueChange)="setDates($event)"
-                />
-              </mas-setup-editor>
-            } @else {
-              <section
-                class="rounded-2xl border border-outline/60 bg-surface-raised/50 px-4 pb-1 pt-3.5 sm:px-5"
-                aria-labelledby="new-program-dates-heading"
-              >
-                <h3
-                  id="new-program-dates-heading"
-                  class="flex items-center gap-2 border-b border-outline/60 pb-3 text-sm font-bold text-brand-strong"
-                >
-                  <mat-icon class="mas-icon-sm" aria-hidden="true">calendar_month</mat-icon>
-                  Dates
-                </h3>
-                <mas-program-dates-editor idPrefix="new-program" [value]="dates()" (valueChange)="setDates($event)" />
-              </section>
-              <section
-                class="rounded-2xl border border-outline/60 bg-surface-raised/50 px-4 pb-1 pt-3.5 sm:px-5"
-                aria-labelledby="new-program-setup-heading"
-              >
-                <h3
-                  id="new-program-setup-heading"
-                  class="flex items-center gap-2 border-b border-outline/60 pb-3 text-sm font-bold text-brand-strong"
-                >
-                  <mat-icon class="mas-icon-sm" aria-hidden="true">lock</mat-icon>
-                  Setup from the template
-                </h3>
-                <p class="pt-3 text-xs text-ink-muted">Only admins can change the setup.</p>
-                <mas-setup-summary [setup]="setup()" [months]="dates().months" />
-              </section>
-            }
+            <mas-setup-editor [value]="setup()" [months]="dates().months" (valueChange)="setup.set($event)">
+              <mas-program-dates-editor
+                setupDates
+                idPrefix="new-program"
+                [value]="dates()"
+                (valueChange)="setDates($event)"
+              />
+            </mas-setup-editor>
             @if (showProblem() && datesProblem()) {
               <p role="alert" class="text-xs font-bold text-danger">{{ datesProblem() }}</p>
             }
@@ -369,7 +324,7 @@ export class NewProgramDialogComponent {
   readonly usage = usageLabel;
 
   readonly step = signal<NewProgramStep>('start');
-  readonly mode = signal<'blank' | 'template'>(this.auth.isAdmin() ? 'blank' : 'template');
+  readonly mode = signal<'blank' | 'template'>('blank');
   readonly templateId = signal<string | null>(null);
   readonly setup = signal<ProgramSetup>({ ...DEFAULT_PROGRAM_SETUP });
   readonly dates = signal<ProgramDates>({ startDate: '', months: DEFAULT_PROGRAM_MONTHS, customDates: null });
