@@ -4,6 +4,12 @@ import { MatIcon } from '@angular/material/icon';
 import { finalPayoutCap, MidPayout, ProgramSetup } from '@mas/models';
 import { CONTROL_SM, FIELD, SEGMENT, SEGMENT_BUTTON } from '../ui/staff-ui';
 
+export const SETUP_ROW =
+  'grid gap-x-5 gap-y-2.5 border-t border-outline/50 py-3.5 first:border-t-0 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]';
+export const SETUP_TITLE = 'flex items-center gap-2 text-sm font-bold';
+export const SETUP_ICON = 'mas-icon-sm text-ink-muted';
+export const SETUP_WHY = 'mt-0.5 text-xs text-ink-muted';
+
 export const money = (value: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
 
@@ -130,6 +136,8 @@ export const positive = (value: string, fallback: number) => {
           </label>
         </div>
       </div>
+
+      <ng-content select="[setupDates]" />
 
       <div [class]="rowClass">
         <div>
@@ -282,11 +290,10 @@ export class SetupEditorComponent {
   readonly controlSmClass = CONTROL_SM;
   readonly groupClass = 'flex items-baseline justify-between gap-3 pb-1 pt-1 text-xs font-black text-brand-strong';
   readonly groupHintClass = 'text-xs font-normal text-ink-muted';
-  readonly rowClass =
-    'grid gap-x-5 gap-y-2.5 border-t border-outline/50 py-3.5 first:border-t-0 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]';
-  readonly titleClass = 'flex items-center gap-2 text-sm font-bold';
-  readonly iconClass = 'mas-icon-sm text-ink-muted';
-  readonly whyClass = 'mt-0.5 text-xs text-ink-muted';
+  readonly rowClass = SETUP_ROW;
+  readonly titleClass = SETUP_TITLE;
+  readonly iconClass = SETUP_ICON;
+  readonly whyClass = SETUP_WHY;
   readonly controlsClass = 'flex min-w-0 flex-wrap items-center gap-2.5';
 
   readonly rest = computed(() => finalPayoutCap(this.value()));

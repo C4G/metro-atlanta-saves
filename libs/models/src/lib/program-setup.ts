@@ -1,3 +1,4 @@
+import { MonthDates } from './program-months';
 export type SavingsRule = 'monthly' | 'total';
 export type SavingsDestination = 'savings' | 'brokerage';
 export type MatchRule = 'saved' | 'goal';
@@ -220,6 +221,8 @@ export type ProgramTemplateView = {
   name: string;
   description: string | null;
   months: number;
+  startDate: string | null;
+  monthDates: MonthDates[] | null;
   setup: ProgramSetup;
   workshops: string[];
   tasks: TemplateTask[];

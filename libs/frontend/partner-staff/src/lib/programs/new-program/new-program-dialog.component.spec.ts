@@ -12,6 +12,8 @@ const template: ProgramTemplateView = {
   name: 'Wealth Builders United',
   description: 'Investing cohort',
   months: 5,
+  startDate: '2027-03-01',
+  monthDates: [{ start: '2027-03-01', end: '2027-04-15' }],
   setup: {
     ...DEFAULT_PROGRAM_SETUP,
     creditScore: false,
@@ -98,7 +100,12 @@ describe('NewProgramDialogComponent', () => {
     fixture.detectChanges();
     expect(element.textContent).toContain('Filled in from Wealth Builders United');
     expect(dialog.setup().creditScore).toBe(false);
-    expect(dialog.months()).toBe(5);
+    expect(dialog.dates()).toEqual({
+      startDate: '2027-03-01',
+      months: 5,
+      customDates: [{ start: '2027-03-01', end: '2027-04-15' }],
+    });
+    expect(element.querySelector('mas-program-dates-editor')).not.toBeNull();
 
     click(element, 'Continue');
     fixture.detectChanges();
@@ -109,7 +116,6 @@ describe('NewProgramDialogComponent', () => {
 
     dialog.programName.set(' WBU Cohort 4 ');
     dialog.partnerId.set('partner-1');
-    dialog.startDate.set('2027-03-01');
     dialog.create();
     const sent = addProgram.mock.calls[0][0];
     expect(sent).toEqual(
@@ -120,8 +126,12 @@ describe('NewProgramDialogComponent', () => {
         workshops: ['Orientation', 'Investing 101'],
         templateId: 'template-1',
         description: 'Investing cohort',
+        startDate: new Date('2027-03-01T00:00'),
       }),
     );
+    expect(sent.monthDates).toHaveLength(5);
+    expect(sent.monthDates[0]).toEqual({ start: '2027-03-01', end: '2027-04-15' });
+    expect(sent.monthDates[1]).toEqual({ start: '2027-04-16', end: '2027-05-15' });
     sent.onCreated({ id: 'program-9' });
     expect(close).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(['/partner-staff/programs', 'program-9', 'manage']);

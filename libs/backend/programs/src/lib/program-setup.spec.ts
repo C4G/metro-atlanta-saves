@@ -187,6 +187,33 @@ describe('ProgramsService setup', () => {
     expect(prisma.requirement.createMany).not.toHaveBeenCalled();
   });
 
+  it('keeps custom month dates chosen on the Setup page', async () => {
+    const monthDates = [
+      { start: '2027-03-01', end: '2027-04-15' },
+      { start: '2027-05-01', end: '2027-05-31' },
+    ];
+    await service.create('partner-1', { name: 'Dated', partnerId: 'partner-1', months: 3, monthDates });
+    const data = prisma.program.create.mock.calls[0][0].data;
+    expect(data.monthDates).toEqual([...monthDates, { start: '2027-06-01', end: '2027-06-30' }]);
+    expect(data.endDate.toISOString().slice(0, 10)).toBe('2027-06-30');
+    expect(data.startDate).not.toBeNull();
+  });
+
+  it('refuses month dates that overlap', async () => {
+    await expect(
+      service.create('partner-1', {
+        name: 'Overlap',
+        partnerId: 'partner-1',
+        months: 2,
+        monthDates: [
+          { start: '2027-03-01', end: '2027-04-15' },
+          { start: '2027-04-10', end: '2027-05-10' },
+        ],
+      }),
+    ).rejects.toThrow();
+    expect(prisma.program.create).not.toHaveBeenCalled();
+  });
+
   it('works out the savings goal again when the setup changes', async () => {
     prisma.program.findUnique.mockResolvedValue({
       id: 'program-1',
@@ -263,5 +290,34 @@ describe('ProgramTemplatesService', () => {
       }),
     );
     expect(prisma.programTemplate.create.mock.calls[0][0].data.updatedById).toBe('admin-1');
+  });
+
+  it('keeps a template start date and custom month dates', async () => {
+    const service = new ProgramTemplatesService(prisma as never);
+    const template = await service.create(
+      {
+        name: 'Spring cohort',
+        months: 2,
+        setup: setup(),
+        workshops: [],
+        tasks: [],
+        sessions: [],
+        startDate: '2027-03-01',
+        monthDates: [{ start: '2027-03-01', end: '2027-04-15' }],
+      } as never,
+      'admin-1',
+    );
+    expect(template.startDate).toBe('2027-03-01');
+    expect(template.monthDates).toEqual([
+      { start: '2027-03-01', end: '2027-04-15' },
+      { start: '2027-04-16', end: '2027-05-15' },
+    ]);
+
+    const undated = await service.create(
+      { name: 'Undated', months: 2, setup: setup(), workshops: [], tasks: [], sessions: [] } as never,
+      'admin-1',
+    );
+    expect(undated.startDate).toBeNull();
+    expect(undated.monthDates).toBeNull();
   });
 });

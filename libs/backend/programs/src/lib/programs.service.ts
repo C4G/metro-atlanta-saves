@@ -119,21 +119,26 @@ export class ProgramsService {
     };
   }
 
-  async create(partnerId: string, { setup, templateId, months, workshops, ...program }: CreateProgramDto) {
+  async create(partnerId: string, { setup, templateId, months, workshops, monthDates, ...program }: CreateProgramDto) {
     const template = templateId
       ? await this.prismaService.programTemplate.findUnique({ where: { id: templateId } })
       : null;
     if (templateId && !template) throw new BadRequestException(['This template no longer exists.']);
     const length = months ?? template?.months ?? DEFAULT_PROGRAM_MONTHS;
     const chosen = resolveSetup(setup ?? template?.setup);
-    const startDate = program.startDate ? new Date(program.startDate) : null;
-    const dates = monthDatesFor(startIsoOf(startDate), length);
+    const custom = monthDates?.length ? monthDates : null;
+    const requestedStart = program.startDate ? new Date(program.startDate) : null;
+    const dates = monthDatesFor(startIsoOf(requestedStart), length, custom);
+    const problem = custom ? monthDatesProblem(dates) : null;
+    if (problem) throw new BadRequestException([problem]);
+    const startDate = custom ? programStartDate(dates) : requestedStart;
     const created = await this.prismaService.program.create({
       data: {
         name: program.name,
         description: program.description,
         partnerId,
         startDate,
+        ...(custom && { monthDates: dates }),
         endDate: program.endDate ? new Date(program.endDate) : programEndDate(dates),
         setup: chosen,
         workshops: workshops ?? template?.workshops ?? [],

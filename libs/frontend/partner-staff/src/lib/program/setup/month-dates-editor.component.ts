@@ -51,16 +51,19 @@ export const monthDatesSummary = (dates: MonthDates[], custom: boolean) => {
               type="button"
               [class]="controlClass"
               aria-controls="month-dates-list"
-              [attr.aria-expanded]="open()"
+              [attr.aria-expanded]="expanded()"
+              [disabled]="!!problem()"
               (click)="open.set(!open())"
             >
-              <mat-icon class="mas-icon-sm" aria-hidden="true">{{ open() ? 'expand_less' : 'edit_calendar' }}</mat-icon>
-              {{ open() ? 'Hide month dates' : 'Edit month dates' }}
+              <mat-icon class="mas-icon-sm" aria-hidden="true">
+                {{ expanded() ? 'expand_less' : 'edit_calendar' }}
+              </mat-icon>
+              {{ expanded() ? 'Hide month dates' : 'Edit month dates' }}
             </button>
           </div>
         }
       </div>
-      @if (open() && dates().length) {
+      @if (expanded() && dates().length) {
         <ol id="month-dates-list" aria-labelledby="month-dates-label" class="flex flex-col gap-1.5">
           @for (row of rows(); track row.n) {
             @if (row.breakLabel) {
@@ -125,6 +128,7 @@ export class MonthDatesEditorComponent {
   readonly problem = input<string | null>(null);
   readonly valueChange = output<MonthDates[] | null>();
   readonly open = signal(false);
+  readonly expanded = computed(() => this.open() || !!this.problem());
   private readonly locale = inject(LOCALE_ID);
   readonly rows = computed(() => monthDateRows(this.dates(), this.locale));
   readonly summary = computed(() => monthDatesSummary(this.dates(), this.custom()));

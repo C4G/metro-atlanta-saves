@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ProgramSetup, ProgramTemplateView, TemplateSession, TemplateTask } from '@mas/models';
+import { MonthDates, ProgramSetup, ProgramTemplateView, TemplateSession, TemplateTask } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
@@ -11,6 +11,8 @@ export type TemplateDraft = {
   name: string;
   description: string | null;
   months: number;
+  startDate: string | null;
+  monthDates: MonthDates[] | null;
   setup: ProgramSetup;
   workshops: string[];
   tasks: TemplateTask[];

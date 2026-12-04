@@ -1,8 +1,12 @@
 import { PrismaService } from '@mas/backend-prisma';
 import {
   DEFAULT_SESSION_TIME_ZONE,
+  ISO_DATE_PATTERN,
+  monthDatesFor,
+  monthDatesProblem,
   ProgramTemplateView,
   resolveSetup,
+  savedMonthDates,
   TemplateSession,
   templateSessionsFrom,
   TemplateTask,
@@ -11,7 +15,7 @@ import {
   zonedTimeInput,
 } from '@mas/models';
 import { Prisma } from '@mas/prisma-client';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { SaveTemplateDto, TemplateFromProgramDto } from './dto/program-setup.dto';
 import { dayOfMonthFor, programMonthDates, programMonths } from './program-dates';
 
@@ -27,6 +31,8 @@ const toTemplateView = (row: TemplateRow): ProgramTemplateView => ({
   name: row.name,
   description: row.description,
   months: row.months,
+  startDate: row.startDate && ISO_DATE_PATTERN.test(row.startDate) ? row.startDate : null,
+  monthDates: savedMonthDates(row.monthDates).length ? savedMonthDates(row.monthDates) : null,
   setup: resolveSetup(row.setup),
   workshops: row.workshops,
   tasks: templateTasksFrom(row.tasks),
@@ -150,6 +156,8 @@ export class ProgramTemplatesService {
         name: body.name,
         description: body.description ?? null,
         months,
+        startDate: dates[0]?.start ?? null,
+        monthDates: savedMonthDates(program.monthDates).length ? dates : null,
         setup: resolveSetup(program.setup),
         workshops: program.workshops,
         tasks,
@@ -160,10 +168,16 @@ export class ProgramTemplatesService {
   }
 
   private data(body: SaveTemplateDto) {
+    const custom = body.monthDates?.length ? body.monthDates : null;
+    const dates = monthDatesFor(custom ? custom[0].start : (body.startDate ?? null), body.months, custom);
+    const problem = custom ? monthDatesProblem(dates) : null;
+    if (problem) throw new BadRequestException([problem]);
     return {
       name: body.name.trim(),
       description: body.description?.trim() || null,
       months: body.months,
+      startDate: dates[0]?.start ?? null,
+      monthDates: custom ? dates : Prisma.DbNull,
       setup: resolveSetup(body.setup),
       workshops: body.workshops.map((workshop) => workshop.trim()).filter(Boolean),
       tasks: templateTasksFrom(body.tasks.filter((task) => task.month <= body.months)),
