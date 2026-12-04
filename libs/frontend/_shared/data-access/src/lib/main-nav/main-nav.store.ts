@@ -179,7 +179,7 @@ export const MainNavStore = signalStore(
     const dockItems = computed<MainSection[]>(() =>
       programPages().length > 1
         ? programPages().map((page) => ({ ...page, label: DOCK_LABELS[page.key] ?? page.label }))
-        : sections(),
+        : [],
     );
     const currentSection = computed<MainSection | null>(() => sectionForUrl(sections(), url()));
     return {
