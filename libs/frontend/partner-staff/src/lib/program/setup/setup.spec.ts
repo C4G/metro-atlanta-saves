@@ -34,8 +34,14 @@ describe('setup helpers', () => {
     expect(rows.find(({ label }) => label === 'Credit score')).toEqual(
       expect.objectContaining({ value: 'Off · participants aren’t asked for a credit score', on: false }),
     );
-    expect(setupSummaryRows(setup({ creditBonus: null }), 6).find(({ label }) => label === 'Credit score')?.value).toBe(
-      'On · no bonus',
+    expect(rows.some(({ label }) => label === 'Credit bonus')).toBe(false);
+    expect(rows.map(({ label }) => label).slice(2, 4)).toEqual(['Income', 'Credit score']);
+    const withBonus = setupSummaryRows(setup({ creditBonusPayment: 'separate' }), 6);
+    expect(withBonus.find(({ label }) => label === 'Credit bonus')?.value).toBe(
+      '$100 for a rise of 30 points or more, as its own payment',
+    );
+    expect(setupSummaryRows(setup({ creditBonus: null }), 6).find(({ label }) => label === 'Credit bonus')?.value).toBe(
+      'No credit bonus',
     );
   });
 

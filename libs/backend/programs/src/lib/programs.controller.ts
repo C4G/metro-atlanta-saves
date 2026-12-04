@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -42,10 +43,22 @@ export class ProgramsController {
   constructor(private readonly programsService: ProgramsService) {}
 
   @UseGuards(RoleGuard)
-  @Roles('Administrator')
+  @Roles('Administrator', 'Partner_Staff')
   @Post('partner/:id')
-  create(@Param('id') id: string, @Body() createProgramDto: CreateProgramDto) {
-    return this.programsService.create(id, createProgramDto);
+  create(
+    @Req() request: Request & { user: UserFull },
+    @Param('id') id: string,
+    @Body() createProgramDto: CreateProgramDto,
+  ) {
+    if (request.user.role === 'Administrator') return this.programsService.create(id, createProgramDto);
+    if (validateUserAnyRole(request, id)) {
+      throw new UnauthorizedException(['You can only create programs for your partner.']);
+    }
+    if (!createProgramDto.templateId) {
+      throw new BadRequestException(['Choose a template to start the program from.']);
+    }
+    const { setup: _setup, isTemplate: _isTemplate, ...fromTemplate } = createProgramDto;
+    return this.programsService.create(id, fromTemplate);
   }
 
   @UseGuards(RoleGuard)

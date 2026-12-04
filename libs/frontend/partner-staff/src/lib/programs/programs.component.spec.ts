@@ -110,14 +110,10 @@ describe('ProgramsComponent', () => {
     expect(panels(fixture)[1].textContent).toContain('No upcoming programs.');
   });
 
-  it('shows New program only to admins, in the active panel, with a search in every panel', () => {
+  it('shows New program to staff in the active panel, with a search in every panel', () => {
     const fixture = TestBed.createComponent(ProgramsComponent);
     fixture.detectChanges();
     expect(panels(fixture).map((panel) => panel.querySelectorAll('input[type="search"]').length)).toEqual([1, 1, 1]);
-    expect(fixture.nativeElement.querySelector('button[aria-label="New program"]')).toBeNull();
-
-    isAdmin.set(true);
-    fixture.detectChanges();
     expect(panels(fixture).map((panel) => !!panel.querySelector('button[aria-label="New program"]'))).toEqual([
       true,
       false,
