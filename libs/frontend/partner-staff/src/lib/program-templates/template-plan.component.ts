@@ -1,7 +1,17 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID, output, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { DEFAULT_SESSION_TIME_ZONE, SESSION_TIME_ZONES, TemplateSession, TemplateTask } from '@mas/models';
+import { formatDate } from '@angular/common';
+import {
+  addDays,
+  daysBetween,
+  DEFAULT_SESSION_TIME_ZONE,
+  MonthDates,
+  SESSION_TIME_ZONES,
+  TemplateSession,
+  TemplateTask,
+} from '@mas/models';
+import { DateInputComponent } from '@mas/frontend-shared-components';
 import { CONTROL_SM, CONTROL_SOLID_SM, FIELD, LABEL, SEGMENT, SEGMENT_BUTTON } from '../program/ui/staff-ui';
 import { TimeSelectComponent } from '../program/ui/time-select.component';
 
@@ -18,9 +28,26 @@ export const clock = (time: string) => {
   return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`;
 };
 
-export const templateSessionMeta = (session: TemplateSession) =>
+export const sessionDateIso = (dates: MonthDates[], month: number, day: number) => {
+  const range = dates[month - 1];
+  return range ? addDays(range.start, day - 1) : null;
+};
+
+export const sessionDayFor = (dates: MonthDates[], month: number, iso: string) => {
+  const range = dates[month - 1];
+  return range && iso ? Math.min(31, Math.max(1, daysBetween(range.start, iso) + 1)) : null;
+};
+
+export const sessionDateRange = (dates: MonthDates[], month: number) => {
+  const range = dates[month - 1];
+  if (!range) return null;
+  const last = addDays(range.start, 30);
+  return { min: range.start, max: range.end < last ? range.end : last };
+};
+
+export const templateSessionMeta = (session: TemplateSession, dateLabel = '') =>
   [
-    `Day ${session.day}`,
+    dateLabel || `Day ${session.day}`,
     `${clock(session.startTime)}–${clock(session.endTime)} ${SESSION_TIME_ZONES.find(({ value }) => value === session.timeZone)?.label ?? ''}`.trim(),
     session.place,
     session.link ? 'Online link' : 'In person',
@@ -60,7 +87,7 @@ export const sessionProblem = (session: TemplateSession) =>
 
 @Component({
   selector: 'mas-template-plan',
-  imports: [MatIcon, NgTemplateOutlet, TimeSelectComponent],
+  imports: [DateInputComponent, MatIcon, NgTemplateOutlet, TimeSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="flex flex-col gap-3">
@@ -106,7 +133,9 @@ export const sessionProblem = (session: TemplateSession) =>
               </span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-bold">{{ item.session.name }}</span>
-                <span class="block text-xs text-ink-muted">{{ sessionMeta(item.session) }}</span>
+                <span class="block text-xs text-ink-muted">
+                  {{ sessionMeta(item.session, sessionDateLabel(item.session)) }}
+                </span>
               </span>
               <button
                 type="button"
@@ -277,17 +306,33 @@ export const sessionProblem = (session: TemplateSession) =>
               />
             </div>
             <div class="flex flex-col gap-1.5">
-              <label for="template-session-day" [class]="labelClass">Day of the month</label>
-              <input
-                #sessionDay
-                id="template-session-day"
-                type="number"
-                min="1"
-                max="31"
-                [class]="fieldClass"
-                [value]="session.day"
-                (input)="patchSession({ day: day(sessionDay.value) ?? 1 })"
-              />
+              @if (sessionRange(); as range) {
+                <label for="template-session-day" [class]="labelClass">Date</label>
+                <mas-date-input
+                  inputId="template-session-day"
+                  [clearable]="false"
+                  [min]="range.min"
+                  [max]="range.max"
+                  [value]="sessionIso() ?? ''"
+                  (valueChange)="pickSessionDate($event)"
+                />
+              } @else {
+                <label for="template-session-day" [class]="labelClass">Day of the month</label>
+                <input
+                  #sessionDay
+                  id="template-session-day"
+                  type="number"
+                  min="1"
+                  max="31"
+                  [class]="fieldClass"
+                  [value]="session.day"
+                  aria-describedby="template-session-day-hint"
+                  (input)="patchSession({ day: day(sessionDay.value) ?? 1 })"
+                />
+                <p id="template-session-day-hint" class="text-xs text-ink-muted">
+                  Add a start date on the Setup tab to pick from a calendar.
+                </p>
+              }
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -405,6 +450,8 @@ export const sessionProblem = (session: TemplateSession) =>
 })
 export class TemplatePlanComponent {
   readonly months = input.required<number>();
+  readonly dates = input<MonthDates[]>([]);
+  private readonly locale = inject(LOCALE_ID);
   readonly value = input.required<TemplatePlan>();
   readonly valueChange = output<TemplatePlan>();
   readonly zones = SESSION_TIME_ZONES;
@@ -429,6 +476,10 @@ export class TemplatePlanComponent {
   readonly showProblem = signal(false);
   readonly taskDraft = signal<TemplateTask>(blankTask(1));
   readonly sessionDraft = signal<TemplateSession>(blankSession(1));
+  readonly sessionRange = computed(() => sessionDateRange(this.dates(), this.sessionDraft().month));
+  readonly sessionIso = computed(() =>
+    sessionDateIso(this.dates(), this.sessionDraft().month, this.sessionDraft().day),
+  );
   readonly monthList = computed(() => Array.from({ length: this.months() }, (_, index) => index + 1));
   readonly monthTasks = computed(() =>
     this.value()
@@ -443,6 +494,16 @@ export class TemplatePlanComponent {
 
   patchTask(changes: Partial<TemplateTask>): void {
     this.taskDraft.update((task) => ({ ...task, ...changes }));
+  }
+
+  pickSessionDate(iso: string): void {
+    const day = sessionDayFor(this.dates(), this.sessionDraft().month, iso);
+    if (day) this.patchSession({ day });
+  }
+
+  sessionDateLabel(session: TemplateSession): string {
+    const iso = sessionDateIso(this.dates(), session.month, session.day);
+    return iso ? formatDate(`${iso}T12:00`, 'MMM d, y', this.locale) : '';
   }
 
   patchSession(changes: Partial<TemplateSession>): void {

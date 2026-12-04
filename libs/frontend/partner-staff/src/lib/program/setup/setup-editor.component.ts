@@ -201,17 +201,6 @@ export const positive = (value: string, fallback: number) => {
                   </button>
                 </div>
               }
-              <div class="grid grid-cols-[2rem_minmax(0,1fr)] items-center gap-3 rounded-xl border border-brand/55 bg-brand-soft/25 px-3 py-2.5">
-                <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brand-soft/80 text-brand-strong" aria-hidden="true">
-                  <mat-icon class="mas-icon-sm">school</mat-icon>
-                </span>
-                <p class="flex flex-wrap gap-x-3 text-sm">
-                  <span><span class="font-bold">At graduation</span> · end of month {{ months() }}</span>
-                  <span class="text-ink-muted">
-                    {{ setup.midPayouts.length ? 'The rest of the match, up to ' + money(rest()) : 'The whole match, up to ' + money(setup.matchCap) }}
-                  </span>
-                </p>
-              </div>
               <button type="button" [class]="controlSmClass + ' self-start'" [disabled]="!canAddMid()" (click)="addMid()">
                 <mat-icon class="mas-icon-sm" aria-hidden="true">add</mat-icon>
                 Add a payout before graduation
@@ -294,7 +283,6 @@ export class SetupEditorComponent {
   );
   readonly controlsClass = 'flex min-w-0 flex-wrap items-center gap-2.5';
 
-  readonly rest = computed(() => finalPayoutCap(this.value()));
   readonly summary = computed(() => payoutSummary(this.value()));
   readonly goalNote = computed(() => {
     const setup = this.value();

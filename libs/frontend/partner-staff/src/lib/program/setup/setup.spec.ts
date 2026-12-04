@@ -135,7 +135,7 @@ describe('SetupEditorComponent', () => {
 
     fixture.componentRef.setInput('value', changes.at(-1));
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('The rest of the match, up to $300');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('end of month 6');
     button('Pay payout 1 a month later').click();
     expect(changes.at(-1)?.midPayouts[0].month).toBe(3);
     button('Remove payout 1').click();
