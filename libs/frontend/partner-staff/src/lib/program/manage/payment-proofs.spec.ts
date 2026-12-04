@@ -1,4 +1,4 @@
-import { MAX_PROOF_FILES, takeProofs } from './record-payment-dialog.component';
+import { MAX_PROOF_FILES, takeProofs } from './payment-form.component';
 
 const file = (name: string, type = 'image/jpeg', size = 1000) => new File([new Uint8Array(size)], name, { type });
 

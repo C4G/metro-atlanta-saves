@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, LOCALE_ID } from '@angular/core';
-import { CREDIT_BONUS_STAGE, midStageKey, MyPayout } from '@mas/models';
+import { FINAL_STAGE, MyPayout, resolveSetup, stageLabel } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
@@ -25,6 +25,16 @@ const initialState: MyPayoutState = { programId: '', payout: null, proofs: [], p
 export const myPayoutStatus = (payout: MyPayout, saved: number): MyPayoutStatus | null =>
   payout.payment ? 'paid' : payout.savingsGoal == null ? null : saved >= payout.savingsGoal ? 'ready' : 'saving';
 
+export type MyPaymentCard = {
+  id: string;
+  label: string;
+  amountLabel: string;
+  paidOnLabel: string;
+  checkLabel: string;
+  paidBy: string;
+  proofIds: string[];
+};
+
 export const MyPayoutStore = signalStore(
   withState(initialState),
   withComputed(({ payout }, progress = inject(MonthlyProgressStore), locale = inject(LOCALE_ID)) => {
@@ -34,45 +44,29 @@ export const MyPayoutStore = signalStore(
         const current = payout();
         if (!current) return null;
         const saved = progress.checkpoints().reduce((sum, checkpoint) => sum + (checkpoint.savedMoney ?? 0), 0);
-        const status = myPayoutStatus(current, saved);
+        const payments = current.payments ?? [];
+        const status = myPayoutStatus(current, saved) ?? (payments.length ? 'saving' : null);
         if (!status) return null;
         const goal = current.savingsGoal ?? 0;
-        const payment = current.payment;
-        const paidByStage = new Map((current.payments ?? []).map((item) => [item.stage, item]));
-        const milestone = (key: string, label: string, amount: number | null) => {
-          const paid = paidByStage.get(key);
-          return {
-            key,
-            label,
-            amountLabel: money(paid?.amount ?? amount ?? 0),
-            paymentId: paid?.id ?? null,
-            proofIds: (paid?.proofs ?? []).map(({ id }) => id),
-            paidOnLabel: paid ? formatDate(paid.paidAt, 'MMM d, y', locale) : '',
-          };
-        };
-        const setup = current.setup;
+        const setup = resolveSetup(current.setup);
         return {
-          brokerage: setup?.savingsDestination === 'brokerage',
-          milestones: [
-            ...(setup?.midPayouts ?? []).map((item) =>
-              milestone(midStageKey(item.month), `After month ${item.month}`, item.amount),
-            ),
-            ...(setup?.creditScore && setup.creditBonus && setup.creditBonusPayment === 'separate'
-              ? [milestone(CREDIT_BONUS_STAGE, 'Credit bonus', setup.creditBonus.amount)]
-              : []),
-          ],
           status,
+          showGoal: !current.payment && current.savingsGoal != null,
           savedLabel: money(saved),
           goalLabel: money(goal),
           toGoLabel: `${money(Math.max(goal - saved, 0))} to go`,
           percent: goal ? Math.min(100, Math.round((saved / goal) * 100)) : 100,
-          payment: payment && {
-            amountLabel: money(payment.amount, '1.2-2'),
-            paidOnLabel: formatDate(payment.paidAt, 'MMM d, y', locale),
-            checkLabel: payment.checkNumber ? `#${payment.checkNumber}` : '',
-            paidBy: payment.paidBy ?? '',
-            proofCount: payment.proofs.length,
-          },
+          payments: payments.map(
+            (payment): MyPaymentCard => ({
+              id: payment.id,
+              label: stageLabel(setup, payment.stage ?? FINAL_STAGE),
+              amountLabel: money(payment.amount, '1.2-2'),
+              paidOnLabel: formatDate(payment.paidAt, 'MMM d, y', locale),
+              checkLabel: payment.checkNumber ? `Check #${payment.checkNumber}` : '',
+              paidBy: payment.paidBy ?? '',
+              proofIds: payment.proofs.map(({ id }) => id),
+            }),
+          ),
         };
       }),
     };
@@ -114,7 +108,7 @@ export const MyPayoutStore = signalStore(
         pipe(
           tap(() => patchState(store, { proofLoading: true })),
           switchMap(() => {
-            const proofs = store.payout()?.payment?.proofs ?? [];
+            const proofs = (store.payout()?.payments ?? []).flatMap((payment) => payment.proofs);
             return forkJoin(
               proofs.map((proof) =>
                 http.get(proofUrl(proof.id), { responseType: 'blob' }).pipe(

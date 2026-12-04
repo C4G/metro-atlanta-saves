@@ -17,6 +17,6 @@ model ParticipantPayment {
   stage         String         @default("final")
   proofs        PaymentProof[]
 
-  @@unique([programId, userId, stage])
+  @@index([programId, userId])
   @@map("participant_payments")
 }

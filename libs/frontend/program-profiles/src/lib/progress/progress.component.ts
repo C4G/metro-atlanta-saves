@@ -40,7 +40,6 @@ import {
   UsersOnProgramsStore,
 } from '@mas/frontend-shared-data-access';
 import { MonthReceiptsComponent } from './month-receipts.component';
-import { PayoutPanelComponent } from './payout-panel.component';
 
 const participantGoalHint = (setup: ProgramSetup, months: number) => {
   const amount = new Intl.NumberFormat('en-US', {
@@ -93,7 +92,6 @@ const FIELD_CLASS =
     SessionTicketComponent,
     MonthReceiptsComponent,
     NgTemplateOutlet,
-    PayoutPanelComponent,
     ReactiveFormsModule,
     RouterLink,
     SectionPanelComponent,
@@ -528,8 +526,6 @@ const FIELD_CLASS =
             </div>
           </mas-section-panel>
         }
-
-        <mas-payout-panel [programId]="id()" />
       </div>
     } @else {
       <div class="rounded-2xl border border-dashed border-outline bg-surface/60 px-6 py-12 text-center">

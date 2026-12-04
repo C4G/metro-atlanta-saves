@@ -18,6 +18,7 @@ import { AVATAR, CONTROL, CONTROL_SM, CONTROL_SOLID, FIELD, ICON_TILE, LABEL, RO
 import { WindowFrameComponent } from '../ui/window-frame.component';
 import { initialsOf } from './manage-program.store';
 import { ParticipantTrackerComponent } from './participant-tracker.component';
+import { paymentCountLabel } from './payments-window.component';
 
 export type EditParticipantData = {
   record: UsersOnProgramsWithName;
@@ -209,22 +210,24 @@ export const toNumber = (value: string) => {
           />
 
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-payments-heading">
-            <h3 id="edit-payments-heading" class="text-sm font-bold">Payout</h3>
+            <h3 id="edit-payments-heading" class="text-sm font-bold">Payments</h3>
             <div [class]="rowClass + ' flex flex-wrap items-center gap-3 p-2'">
               <span [class]="iconTileClass" aria-hidden="true">
                 <mat-icon class="mas-icon-sm">payments</mat-icon>
               </span>
               <span class="min-w-0 flex-1">
-                @if (payment(); as paid) {
-                  <span class="block text-sm font-bold tabular-nums">{{ paid.amountLabel }} paid</span>
-                  <span class="block text-xs text-ink-muted">On {{ paid.paidOnLabel }}, with a photo of the check</span>
+                @if (payment(); as latest) {
+                  <span class="block text-sm font-bold">{{ paymentCount() }}</span>
+                  <span class="block text-xs text-ink-muted">
+                    Latest {{ latest.amountLabel }} on {{ latest.paidOnLabel }}
+                  </span>
                 } @else {
                   <span class="block text-sm font-bold">Not paid yet</span>
-                  <span class="block text-xs text-ink-muted">The payout and check photo are recorded separately</span>
+                  <span class="block text-xs text-ink-muted">Record each payment with a photo of the check</span>
                 }
               </span>
               <button type="button" [class]="controlSmClass" (click)="openPayment()">
-                {{ payment() ? 'View payment' : 'Record payment' }}
+                {{ payment() ? 'Payments' : 'Record payment' }}
               </button>
             </div>
           </section>
@@ -263,10 +266,12 @@ export class EditParticipantDialogComponent {
   readonly checkinsRequired = computed(() => this.setup().checkins === 'required');
   readonly name = `${this.record.firstName} ${this.record.lastName}`.trim();
   readonly initials = initialsOf(this.record.firstName, this.record.lastName);
+  private readonly paid = computed(() => this.paymentsStore.allByParticipant().get(this.record.userId) ?? []);
   readonly payment = computed(() => {
-    const paid = this.paymentsStore.byParticipant().get(this.record.userId);
-    return paid ? (this.paymentsStore.views().get(paid.id) ?? null) : null;
+    const latest = this.paid()[0];
+    return latest ? (this.paymentsStore.views().get(latest.id) ?? null) : null;
   });
+  readonly paymentCount = computed(() => paymentCountLabel(this.paid().length));
 
   readonly form = inject(FormBuilder).nonNullable.group({
     start: toDateInput(this.record.start),

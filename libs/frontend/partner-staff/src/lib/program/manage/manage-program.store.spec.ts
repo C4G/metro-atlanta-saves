@@ -101,7 +101,7 @@ describe('ManageProgramStore', () => {
         },
         {
           provide: ProgramPaymentsStore,
-          useValue: { byParticipant: signal(new Map([['u2', { id: 'payment-1', userId: 'u2' }]])) },
+          useValue: { allByParticipant: signal(new Map([['u2', [{ id: 'payment-1', userId: 'u2' }]]])) },
         },
         {
           provide: ProgramsStore,

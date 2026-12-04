@@ -61,37 +61,52 @@ describe('MyPayoutStore', () => {
     TestBed.resetTestingModule();
   });
 
-  it('lists payouts along the way, marking the ones already paid', () => {
+  it('lists every payment on its own, newest first, with its proofs', () => {
     http.expectOne(url).flush({
       savingsGoal: 500,
-      payment: null,
-      payments: [{ ...paid, id: 'payment-2', amount: 200, stage: 'month-2' }],
-      setup: {
-        ...DEFAULT_PROGRAM_SETUP,
-        savingsDestination: 'brokerage',
-        midPayouts: [{ month: 2, amount: 200, proof: true }],
-        creditBonusPayment: 'separate',
-      },
+      payment: { ...paid, id: 'payment-3', amount: 150 },
+      payments: [
+        { ...paid, id: 'payment-3', amount: 150, proofs: [paid.proofs[0]] },
+        { ...paid, id: 'payment-2', amount: 300, checkNumber: null, paidBy: null, proofs: [] },
+        { ...paid, id: 'payment-1', amount: 200, stage: 'month-2' },
+      ],
+      setup: { ...DEFAULT_PROGRAM_SETUP, midPayouts: [{ month: 2, amount: 200, proof: true }] },
     });
-    expect(store.view()?.brokerage).toBe(true);
-    expect(store.view()?.milestones).toEqual([
+    const view = store.view();
+    expect(view?.status).toBe('paid');
+    expect(view?.showGoal).toBe(false);
+    expect(view?.payments).toEqual([
       {
-        key: 'month-2',
-        label: 'After month 2',
-        amountLabel: '$200',
-        paymentId: 'payment-2',
+        id: 'payment-3',
+        label: 'At graduation',
+        amountLabel: '$150.00',
         paidOnLabel: 'Nov 12, 2026',
-        proofIds: ['proof-1', 'proof-2'],
+        checkLabel: 'Check #1048',
+        paidBy: 'Frontline Housing',
+        proofIds: ['proof-1'],
       },
       {
-        key: 'credit-bonus',
-        label: 'Credit bonus',
-        amountLabel: '$100',
-        paymentId: null,
-        paidOnLabel: '',
+        id: 'payment-2',
+        label: 'At graduation',
+        amountLabel: '$300.00',
+        paidOnLabel: 'Nov 12, 2026',
+        checkLabel: '',
+        paidBy: '',
         proofIds: [],
       },
+      expect.objectContaining({ id: 'payment-1', label: 'After month 2', amountLabel: '$200.00' }),
     ]);
+  });
+
+  it('keeps the goal in view until the final payout is paid', () => {
+    http.expectOne(url).flush({
+      savingsGoal: 1000,
+      payment: null,
+      payments: [{ ...paid, id: 'payment-1', amount: 200, stage: 'month-2' }],
+      setup: { ...DEFAULT_PROGRAM_SETUP, midPayouts: [{ month: 2, amount: 200, proof: true }] },
+    });
+    expect(store.view()).toEqual(expect.objectContaining({ status: 'saving', showGoal: true }));
+    expect(store.view()?.payments).toHaveLength(1);
   });
 
   it('shows how far the participant is from the goal', () => {
@@ -103,7 +118,7 @@ describe('MyPayoutStore', () => {
         goalLabel: '$1,000',
         toGoLabel: '$180 to go',
         percent: 82,
-        payment: null,
+        payments: [],
       }),
     );
   });
@@ -113,21 +128,23 @@ describe('MyPayoutStore', () => {
     expect(store.view()).toBeNull();
   });
 
-  it('describes the payment and loads every proof', () => {
-    http.expectOne(url).flush({ savingsGoal: 1000, payment: paid });
-    expect(store.view()?.payment).toEqual({
-      amountLabel: '$1,000.00',
-      paidOnLabel: 'Nov 12, 2026',
-      checkLabel: '#1048',
-      paidBy: 'Frontline Housing',
-      proofCount: 2,
+  it('loads the proofs of every payment', () => {
+    http.expectOne(url).flush({
+      savingsGoal: 1000,
+      payment: paid,
+      payments: [
+        paid,
+        { ...paid, id: 'payment-2', proofs: [{ id: 'proof-3', name: 'second.png', type: 'image/png' }] },
+      ],
     });
     store.loadProofs();
     http.expectOne(`${url}/proofs/proof-1`).flush(new Blob(['x'], { type: 'image/jpeg' }));
     http.expectOne(`${url}/proofs/proof-2`).flush(new Blob(['y'], { type: 'application/pdf' }));
-    expect(store.proofs()).toEqual([
-      { id: 'proof-1', url: 'blob:check', name: 'check.jpg', isImage: true },
-      { id: 'proof-2', url: 'blob:check', name: 'stub.pdf', isImage: false },
+    http.expectOne(`${url}/proofs/proof-3`).flush(new Blob(['z'], { type: 'image/png' }));
+    expect(store.proofs().map(({ id, isImage }) => [id, isImage])).toEqual([
+      ['proof-1', true],
+      ['proof-2', false],
+      ['proof-3', true],
     ]);
   });
 });

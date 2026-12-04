@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { validate } from 'class-validator';
 
@@ -122,18 +122,13 @@ describe('Participant payments', () => {
     );
   });
 
-  it('pays each payout once', async () => {
+  it('records more than one payment for the same payout', async () => {
     const prisma = enrolled();
-    prisma.participantPayment.findUnique.mockResolvedValue({ id: 'payment-1' });
-    await expect(
-      serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', body, [proof]),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(prisma.participantPayment.findUnique).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { programId_userId_stage: { programId: 'program-1', userId: 'person-1', stage: 'final' } },
-      }),
-    );
-    expect(prisma.$transaction).not.toHaveBeenCalled();
+    const service = serviceWith(prisma);
+    await service.recordPayment('program-1', 'person-1', 'staff-1', body, [proof]);
+    await service.recordPayment('program-1', 'person-1', 'staff-1', body, [proof]);
+    expect(prisma.participantPayment.create).toHaveBeenCalledTimes(2);
+    expect(prisma.participantPayment.create.mock.calls[1][0].data.stage).toBe('final');
   });
 
   it('records a mid-program payout as its own stage, and refuses stages the program does not have', async () => {
@@ -148,7 +143,7 @@ describe('Participant payments', () => {
 
   it('emails the participant and notes when they were told', async () => {
     const prisma = enrolled();
-    prisma.participantPayment.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    prisma.participantPayment.findUnique.mockResolvedValueOnce({
       amount: 1000,
       paidAt: new Date('2026-11-12T17:00:00Z'),
       programId: 'program-1',
@@ -165,7 +160,7 @@ describe('Participant payments', () => {
 
   it('keeps the payment when the email cannot be sent', async () => {
     const prisma = enrolled();
-    prisma.participantPayment.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce({
+    prisma.participantPayment.findUnique.mockResolvedValueOnce({
       amount: 1000,
       paidAt: new Date(),
       programId: 'program-1',

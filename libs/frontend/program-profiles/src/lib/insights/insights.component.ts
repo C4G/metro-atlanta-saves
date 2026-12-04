@@ -2,10 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, effect, inject, input, un
 import { LoaderComponent, SectionPanelComponent } from '@mas/frontend-shared-components';
 import { MonthlyProgressStore, ParticipantInsightsStore, ProgramsStore } from '@mas/frontend-shared-data-access';
 import { resolveSetup } from '@mas/models';
+import { PayoutPanelComponent } from './payout-panel.component';
 
 @Component({
   selector: 'mas-insights',
-  imports: [LoaderComponent, SectionPanelComponent],
+  imports: [LoaderComponent, PayoutPanelComponent, SectionPanelComponent],
   providers: [MonthlyProgressStore, ParticipantInsightsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -26,7 +27,10 @@ import { resolveSetup } from '@mas/models';
       @let progress = insights.progress();
       <div class="space-y-6 sm:space-y-8">
         <mas-section-panel heading="Overall progress" headingId="overall-progress-heading">
-          <div class="grid gap-4 p-4 sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
+          <div
+            class="grid gap-4 p-4 sm:p-5"
+            [class]="tracksCredit() ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'"
+          >
             <article [class]="statClass">
               <h3 [class]="statLabelClass">Progress</h3>
               <span class="relative mt-2 flex h-[4.5rem] w-[4.5rem] shrink-0 items-center justify-center">
@@ -94,7 +98,13 @@ import { resolveSetup } from '@mas/models';
         </mas-section-panel>
 
         <div class="grid gap-6 sm:gap-8 lg:grid-cols-5">
-          <mas-section-panel class="min-w-0 lg:col-span-3" heading="Savings by month" headingId="savings-chart-heading">
+          <mas-section-panel
+            class="min-w-0"
+            [class.lg:col-span-3]="tracksCredit()"
+            [class.lg:col-span-5]="!tracksCredit()"
+            heading="Savings by month"
+            headingId="savings-chart-heading"
+          >
             <p panelActions class="flex items-baseline gap-1.5 whitespace-nowrap">
               <span class="text-sm font-bold text-ink-muted">Total saved:</span>
               <span class="text-xl font-black tabular-nums">{{ insights.savings().totalLabel }}</span>
@@ -187,6 +197,8 @@ import { resolveSetup } from '@mas/models';
             </mas-section-panel>
           }
         </div>
+
+        <mas-payout-panel [programId]="id()" />
 
         <mas-section-panel heading="Months completed" headingId="months-complete-heading">
           <div class="p-5 sm:p-6">

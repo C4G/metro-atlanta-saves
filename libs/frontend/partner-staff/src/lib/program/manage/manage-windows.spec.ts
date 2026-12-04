@@ -1,7 +1,7 @@
 import { toDateValue, toNumber } from './edit-participant-dialog.component';
 import { DEFAULT_PROGRAM_SETUP } from '@mas/models';
 import { setupChanged, toProgramDate } from './program-settings-dialog.component';
-import { fileSizeLabel, MAX_PROOF_BYTES, proofProblem } from './record-payment-dialog.component';
+import { fileSizeLabel, MAX_PROOF_BYTES, proofProblem } from './payment-form.component';
 
 describe('manage program window helpers', () => {
   it('reads dates from date fields in local time', () => {

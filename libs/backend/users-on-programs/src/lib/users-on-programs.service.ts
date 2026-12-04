@@ -132,11 +132,6 @@ const MY_PAYMENT_SELECT = {
   stage: true,
 } as const;
 
-const ONE_PAYMENT = 'This payout has already been recorded. Open the payment to edit it or add proof.';
-
-const isUniqueViolation = (error: unknown) =>
-  error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
-
 const monthNumber = (name: string) => Number(/^month\s+(\d+)$/i.exec(name.trim())?.[1] ?? 0);
 
 type RequirementCalendarAccess = Partial<Pick<UserFull, 'role' | 'partnerId'>>;
@@ -312,7 +307,7 @@ export class UsersOnProgramsService {
     return this.prisma.participantPayment.findMany({
       where: { programId },
       select: PAYMENT_SELECT,
-      orderBy: { paidAt: 'desc' },
+      orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
     });
   }
 
@@ -333,42 +328,33 @@ export class UsersOnProgramsService {
     if (!payoutStages(resolveSetup(program?.setup)).some(({ key }) => key === stage)) {
       throw new BadRequestException(['This program does not have that payout.']);
     }
-    const existing = await this.prisma.participantPayment.findUnique({
-      where: { programId_userId_stage: { programId, userId, stage } },
-      select: { id: true },
-    });
-    if (existing) throw new ConflictException([ONE_PAYMENT]);
     const paidAt = new Date(body.paidAt);
     const amount = Number(body.amount);
-    const [payment] = await this.prisma
-      .$transaction([
-        this.prisma.participantPayment.create({
-          data: {
-            userId,
-            programId,
-            amount,
-            paidAt,
-            checkNumber: body.checkNumber?.trim() || null,
-            paidBy: body.paidBy?.trim() || null,
-            note: body.note?.trim() || null,
-            proofs: { create: proofRows(proofs) },
-            recordedById: staffId,
-            stage,
-          },
-          select: PAYMENT_SELECT,
-        }),
-        this.prisma.usersOnPrograms.update({
-          where: { userId_programId: { userId, programId } },
-          data: {
-            totalAmountPaidOut: { increment: amount },
-            paidDate: enrollment.paidDate && enrollment.paidDate > paidAt ? enrollment.paidDate : paidAt,
-            updatedAt: new Date(),
-          },
-        }),
-      ])
-      .catch((error: unknown) => {
-        throw isUniqueViolation(error) ? new ConflictException([ONE_PAYMENT]) : error;
-      });
+    const [payment] = await this.prisma.$transaction([
+      this.prisma.participantPayment.create({
+        data: {
+          userId,
+          programId,
+          amount,
+          paidAt,
+          checkNumber: body.checkNumber?.trim() || null,
+          paidBy: body.paidBy?.trim() || null,
+          note: body.note?.trim() || null,
+          proofs: { create: proofRows(proofs) },
+          recordedById: staffId,
+          stage,
+        },
+        select: PAYMENT_SELECT,
+      }),
+      this.prisma.usersOnPrograms.update({
+        where: { userId_programId: { userId, programId } },
+        data: {
+          totalAmountPaidOut: { increment: amount },
+          paidDate: enrollment.paidDate && enrollment.paidDate > paidAt ? enrollment.paidDate : paidAt,
+          updatedAt: new Date(),
+        },
+      }),
+    ]);
     return this.notifyParticipant(payment);
   }
 
@@ -434,7 +420,7 @@ export class UsersOnProgramsService {
     const payments = await this.prisma.participantPayment.findMany({
       where: { programId, userId },
       select: MY_PAYMENT_SELECT,
-      orderBy: { paidAt: 'asc' },
+      orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
     });
     return {
       savingsGoal: enrollment.program.savingsGoal,

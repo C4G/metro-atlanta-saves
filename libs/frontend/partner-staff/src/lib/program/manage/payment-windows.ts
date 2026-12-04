@@ -1,8 +1,7 @@
 import { Injector } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { openWindow } from '../ui/open-window';
-import { PaymentDetailsData, PaymentDetailsDialogComponent } from './payment-details-dialog.component';
-import { RecordPaymentData, RecordPaymentDialogComponent } from './record-payment-dialog.component';
+import { PaymentsWindowComponent, PaymentsWindowData } from './payments-window.component';
 
 export type PaymentPerson = { userId: string; name: string; initials: string };
 
@@ -10,18 +9,11 @@ export const openPaymentWindow = (
   dialog: MatDialog,
   injector: Injector,
   person: PaymentPerson,
-  paymentId: string | null,
+  paymentId: string | null = null,
 ) =>
-  paymentId
-    ? openWindow<PaymentDetailsDialogComponent, PaymentDetailsData>(dialog, PaymentDetailsDialogComponent, {
-        width: '44rem',
-        labelledBy: 'payment-details-heading',
-        injector,
-        data: { paymentId, name: person.name, initials: person.initials },
-      })
-    : openWindow<RecordPaymentDialogComponent, RecordPaymentData>(dialog, RecordPaymentDialogComponent, {
-        width: '35rem',
-        labelledBy: 'record-payment-heading',
-        injector,
-        data: { userId: person.userId, name: person.name, initials: person.initials },
-      });
+  openWindow<PaymentsWindowComponent, PaymentsWindowData>(dialog, PaymentsWindowComponent, {
+    width: '56rem',
+    labelledBy: 'payments-heading',
+    injector,
+    data: { ...person, paymentId },
+  });
