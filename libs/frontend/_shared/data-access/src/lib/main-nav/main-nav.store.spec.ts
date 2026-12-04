@@ -148,16 +148,16 @@ describe('MainNavStore', () => {
       store.leaveProgram();
 
       expect(store.switcher()).toEqual({ label: 'Go to', icon: 'apps' });
-      expect(store.dockItems().map(({ label }) => label)).toEqual(['Dashboard', 'Discussion']);
+      expect(store.dockItems()).toEqual([]);
     });
 
-    it('keeps the main sections in the dock for staff inside a program', () => {
+    it('hides the dock for staff inside a program with a single page', () => {
       const store = setup(true);
       store.enterProgram({ id: 'program-1', name: 'Pilot' });
 
       expect(store.switcher()?.label).toBe('Pilot');
       expect(store.programPages().map(({ label }) => label)).toEqual(['Participants']);
-      expect(store.dockItems().map(({ label }) => label)).toEqual(['Dashboard', 'Discussion', 'Programs']);
+      expect(store.dockItems()).toEqual([]);
     });
 
     it('gives staff the workspace pages and dock inside a program they run', () => {

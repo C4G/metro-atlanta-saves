@@ -33,7 +33,7 @@ type DockDrag = { startY: number; pointerId: number; moving: boolean };
         [style.transform]="dragTransform()"
         [style.opacity]="dragOpacity()"
         [inert]="mainNavStore.dockHidden()"
-        [attr.aria-label]="dockLabel()"
+        aria-label="Program pages"
         (pointerdown)="startDrag($event)"
         (pointermove)="moveDrag($event)"
         (pointerup)="endDrag($event)"
@@ -121,9 +121,6 @@ export class MainDockComponent {
   });
   readonly restoreStateClass = computed(() =>
     this.mainNavStore.dockHidden() ? '' : 'invisible translate-y-4 scale-95 opacity-0',
-  );
-  readonly dockLabel = computed(() =>
-    this.mainNavStore.programPages().length > 1 ? 'Program pages' : 'Main sections',
   );
   readonly restoreLabel = computed(() => {
     const section = this.mainNavStore.currentDockItem();

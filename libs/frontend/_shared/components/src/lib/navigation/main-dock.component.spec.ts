@@ -1,18 +1,18 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { MainNavStore, mainSectionsFor } from '@mas/frontend-shared-data-access';
+import { MainNavStore, programPagesFor } from '@mas/frontend-shared-data-access';
 
 import { DOCK_SWIPE_DISTANCE, MainDockComponent } from './main-dock.component';
 
 describe('MainDockComponent', () => {
-  const sections = signal(mainSectionsFor({ signedIn: true, isStaff: true, isAdmin: true }));
+  const sections = signal(programPagesFor('program-1', false));
   const dockHidden = signal(false);
   const hideDock = jest.fn(() => dockHidden.set(true));
   const showDock = jest.fn(() => dockHidden.set(false));
   let fixture: ComponentFixture<MainDockComponent>;
 
-  const dock = (): HTMLElement => fixture.nativeElement.querySelector('nav[aria-label="Main sections"]');
+  const dock = (): HTMLElement => fixture.nativeElement.querySelector('nav[aria-label="Program pages"]');
   const restore = (): HTMLButtonElement => fixture.nativeElement.querySelector('button[aria-expanded="false"]');
   const pointer = (type: string, clientY: number) => {
     const event = new MouseEvent(type, { bubbles: true, clientY }) as PointerEvent;
@@ -32,7 +32,7 @@ describe('MainDockComponent', () => {
           provide: MainNavStore,
           useValue: {
             dockItems: sections,
-            programPages: signal([]),
+            programPages: sections,
             dockHidden,
             currentDockItem: signal(sections()[0]),
             hideDock,
@@ -45,12 +45,12 @@ describe('MainDockComponent', () => {
     fixture.detectChanges();
   });
 
-  it('shows every section for the role in the dock', () => {
+  it('shows the program pages in the dock', () => {
     const labels = Array.from(dock().querySelectorAll('a, button:not([aria-controls])')).map((item) =>
       item.lastElementChild?.textContent?.trim(),
     );
 
-    expect(labels).toEqual(['Dashboard', 'Discussion', 'Programs', 'Insights', 'Admin']);
+    expect(labels).toEqual(['My progress', 'My insights', 'Materials', 'Participants']);
   });
 
   it('hides the dock when the grab bar is tapped and brings it back from the chip', () => {
@@ -60,7 +60,7 @@ describe('MainDockComponent', () => {
     expect(hideDock).toHaveBeenCalledTimes(1);
     expect(dock().inert).toBe(true);
     expect(restore().inert).toBe(false);
-    expect(restore().getAttribute('aria-label')).toBe('Show navigation, current page Dashboard');
+    expect(restore().getAttribute('aria-label')).toBe('Show navigation, current page My progress');
 
     restore().click();
     fixture.detectChanges();
