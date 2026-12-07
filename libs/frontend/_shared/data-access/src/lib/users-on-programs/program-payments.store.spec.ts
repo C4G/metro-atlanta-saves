@@ -24,11 +24,19 @@ const payment = (overrides: Partial<ParticipantPayment>): ParticipantPayment => 
   notifiedAt: null,
   proofViewedAt: null,
   stage: 'final',
+  name: null,
   recordedBy: { id: 'staff-1', firstName: 'Dana', lastName: 'Brooks' },
   ...overrides,
 });
 
-const details = { amount: '$1,200.00', paidAt: '2026-11-13', checkNumber: ' 1049 ', paidBy: '', note: '' };
+const details = {
+  name: ' First check ',
+  amount: '$1,200.00',
+  paidAt: '2026-11-13',
+  checkNumber: ' 1049 ',
+  paidBy: '',
+  note: '',
+};
 
 describe('payment helpers', () => {
   it.each([
@@ -90,7 +98,14 @@ describe('ProgramPaymentsStore', () => {
         proofCountLabel: '1 proof',
       }),
     );
-    expect(view?.form).toEqual({ amount: '1000.00', paidAt: '2026-11-12', checkNumber: '1048', paidBy: '', note: '' });
+    expect(view?.form).toEqual({
+      name: '',
+      amount: '1000.00',
+      paidAt: '2026-11-12',
+      checkNumber: '1048',
+      paidBy: '',
+      note: '',
+    });
   });
 
   it('sends the form with its proof and adds the saved payment', () => {
@@ -102,6 +117,7 @@ describe('ProgramPaymentsStore', () => {
     const body = request.request.body as FormData;
     expect(body.get('amount')).toBe('1200.00');
     expect(body.get('checkNumber')).toBe('1049');
+    expect(body.get('name')).toBe('First check');
     expect(body.get('paidAt')).toBe(paymentDate('2026-11-13'));
     expect(body.has('note')).toBe(false);
     expect(body.getAll('proof')).toEqual([proof, receipt]);
@@ -126,6 +142,7 @@ describe('ProgramPaymentsStore', () => {
     const request = http.expectOne(`${base}/payments/payment-1`);
     expect(request.request.method).toBe('PATCH');
     expect(request.request.body).toEqual({
+      name: 'First check',
       amount: '1200.00',
       paidAt: paymentDate('2026-11-13'),
       checkNumber: '1049',

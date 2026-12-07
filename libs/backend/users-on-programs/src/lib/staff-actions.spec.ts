@@ -122,6 +122,14 @@ describe('Participant payments', () => {
     );
   });
 
+  it('saves the name staff give a payment', async () => {
+    const prisma = enrolled();
+    await serviceWith(prisma).recordPayment('program-1', 'person-1', 'staff-1', { ...body, name: ' First check ' }, [
+      proof,
+    ]);
+    expect(prisma.participantPayment.create.mock.calls[0][0].data.name).toBe('First check');
+  });
+
   it('records more than one payment for the same payout', async () => {
     const prisma = enrolled();
     const service = serviceWith(prisma);

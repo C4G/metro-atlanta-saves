@@ -1,7 +1,7 @@
 import { formatCurrency, formatDate } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { computed, inject, LOCALE_ID } from '@angular/core';
-import { FINAL_STAGE, MyPayout, resolveSetup, stageLabel } from '@mas/models';
+import { MyPayout, paymentLabel, resolveSetup } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
@@ -59,7 +59,7 @@ export const MyPayoutStore = signalStore(
           payments: payments.map(
             (payment): MyPaymentCard => ({
               id: payment.id,
-              label: stageLabel(setup, payment.stage ?? FINAL_STAGE),
+              label: paymentLabel(setup, payment),
               amountLabel: money(payment.amount, '1.2-2'),
               paidOnLabel: formatDate(payment.paidAt, 'MMM d, y', locale),
               checkLabel: payment.checkNumber ? `Check #${payment.checkNumber}` : '',

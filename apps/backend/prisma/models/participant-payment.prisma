@@ -15,6 +15,7 @@ model ParticipantPayment {
   notifiedAt    DateTime?
   proofViewedAt DateTime?
   stage         String         @default("final")
+  name          String?
   proofs        PaymentProof[]
 
   @@index([programId, userId])

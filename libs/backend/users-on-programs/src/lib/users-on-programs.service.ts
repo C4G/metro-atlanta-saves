@@ -119,6 +119,7 @@ const PAYMENT_SELECT = {
   notifiedAt: true,
   proofViewedAt: true,
   stage: true,
+  name: true,
   recordedBy: { select: { id: true, firstName: true, lastName: true } },
 } as const;
 
@@ -130,6 +131,7 @@ const MY_PAYMENT_SELECT = {
   paidBy: true,
   proofs: PROOF_SELECT,
   stage: true,
+  name: true,
 } as const;
 
 const monthNumber = (name: string) => Number(/^month\s+(\d+)$/i.exec(name.trim())?.[1] ?? 0);
@@ -343,6 +345,7 @@ export class UsersOnProgramsService {
           proofs: { create: proofRows(proofs) },
           recordedById: staffId,
           stage,
+          name: body.name?.trim() || null,
         },
         select: PAYMENT_SELECT,
       }),
@@ -372,6 +375,7 @@ export class UsersOnProgramsService {
           checkNumber: text(body.checkNumber),
           paidBy: text(body.paidBy),
           note: text(body.note),
+          name: text(body.name),
         },
         select: PAYMENT_SELECT,
       }),

@@ -8,6 +8,7 @@ import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import { catchError, exhaustMap, forkJoin, map, of, pipe, switchMap, tap } from 'rxjs';
 
 export type PaymentDetails = {
+  name: string;
   amount: string;
   paidAt: string;
   checkNumber: string;
@@ -74,7 +75,8 @@ const errorMessage = (error: unknown, fallback: string) =>
     ? String(error.error.message[0])
     : fallback;
 
-const detailsForm = ({ amount, paidAt, checkNumber, paidBy, note }: PaymentDetails) => ({
+const detailsForm = ({ name, amount, paidAt, checkNumber, paidBy, note }: PaymentDetails) => ({
+  name: name.trim(),
   amount: normalizeAmount(amount),
   paidAt: paymentDate(paidAt),
   checkNumber: checkNumber.trim(),
@@ -107,6 +109,7 @@ export const ProgramPaymentsStore = signalStore(
                 : 'Participant hasn’t opened the proof yet',
               proofCountLabel: `${payment.proofs.length} ${payment.proofs.length === 1 ? 'proof' : 'proofs'}`,
               form: {
+                name: payment.name ?? '',
                 amount: payment.amount.toFixed(2),
                 paidAt: paymentDateInput(payment.paidAt),
                 checkNumber: payment.checkNumber ?? '',

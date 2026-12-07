@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { ProgramPaymentsStore, ProgramsStore } from '@mas/frontend-shared-data-access';
-import { FINAL_STAGE, resolveSetup, stageLabel } from '@mas/models';
+import { paymentLabel, resolveSetup } from '@mas/models';
 import { AVATAR, CONTROL_SOLID } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
 import { PaymentDetailComponent } from './payment-detail.component';
@@ -115,7 +115,7 @@ export class PaymentsWindowComponent {
         return [
           {
             id: payment.id,
-            label: stageLabel(this.setup(), payment.stage ?? FINAL_STAGE),
+            label: paymentLabel(this.setup(), payment),
             meta,
             amountLabel: view.amountLabel,
           },

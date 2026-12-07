@@ -17,6 +17,7 @@ const paid: MyPayout['payment'] = {
     { id: 'proof-2', name: 'stub.pdf', type: 'application/pdf' },
   ],
   stage: 'final',
+  name: null,
 };
 
 describe('myPayoutStatus', () => {

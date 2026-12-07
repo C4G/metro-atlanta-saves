@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
-import { FINAL_STAGE, resolveSetup, stageLabel } from '@mas/models';
+import { FINAL_STAGE, paymentLabel, resolveSetup, stageLabel } from '@mas/models';
 import { MatIcon } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { DateInputComponent, LoaderComponent, SpinnerComponent } from '@mas/frontend-shared-components';
@@ -30,7 +30,7 @@ import { MAX_PROOF_FILES, PROOF_TYPES, takeProofs } from './payment-form.compone
         <div class="flex flex-wrap items-center justify-between gap-2">
           <span [class]="paidPill">
             <mat-icon class="mas-icon-sm" aria-hidden="true">check_circle</mat-icon>
-            {{ stageName() }} · paid
+            {{ paymentName() }} · paid
           </span>
           @if (!editing()) {
             <button type="button" [class]="controlSmClass" (click)="startEditing()">Edit details</button>
@@ -146,6 +146,16 @@ import { MAX_PROOF_FILES, PROOF_TYPES, takeProofs } from './payment-form.compone
         @if (editing()) {
           <form [formGroup]="form" class="flex flex-col gap-3" (ngSubmit)="saveDetails()" novalidate>
             <div class="flex flex-col gap-1.5">
+              <label for="payment-edit-name" [class]="labelClass">Payment name</label>
+              <input
+                id="payment-edit-name"
+                formControlName="name"
+                maxlength="80"
+                [class]="fieldClass"
+                [placeholder]="stageName()"
+              />
+            </div>
+            <div class="flex flex-col gap-1.5">
               <label for="payment-edit-amount" [class]="labelClass">Amount paid</label>
               <input
                 id="payment-edit-amount"
@@ -258,8 +268,13 @@ export class PaymentDetailComponent {
   readonly editing = signal(false);
   private readonly setup = computed(() => resolveSetup(this.programs.program()?.setup));
   readonly stageName = computed(() => stageLabel(this.setup(), this.payment()?.stage ?? FINAL_STAGE));
+  readonly paymentName = computed(() => {
+    const payment = this.payment();
+    return payment ? paymentLabel(this.setup(), payment) : this.stageName();
+  });
   readonly proofError = signal('');
   readonly form = inject(FormBuilder).nonNullable.group({
+    name: '',
     amount: '',
     paidAt: '',
     checkNumber: '',

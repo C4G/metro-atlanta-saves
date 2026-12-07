@@ -15,7 +15,7 @@ import { MatIcon } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { DateInputComponent, SpinnerComponent } from '@mas/frontend-shared-components';
 import { AMOUNT_PATTERN, normalizeAmount, ProgramPaymentsStore, ProgramsStore } from '@mas/frontend-shared-data-access';
-import { FINAL_STAGE, ParticipantPayment, payoutStages, ProgramSetup, resolveSetup } from '@mas/models';
+import { FINAL_STAGE, ParticipantPayment, payoutStages, ProgramSetup, resolveSetup, stageLabel } from '@mas/models';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import { CONTROL, CONTROL_PRIMARY, CONTROL_SM, CONTROL_SOLID, FIELD, ICON_TILE, LABEL, ROW } from '../ui/staff-ui';
 
@@ -86,6 +86,19 @@ export const fileSizeLabel = (bytes: number) =>
             </div>
           </div>
         }
+        <div class="flex flex-col gap-1.5">
+          <label for="payment-name" [class]="labelClass">Payment name</label>
+          <input
+            id="payment-name"
+            formControlName="paymentName"
+            maxlength="80"
+            autocomplete="off"
+            placeholder="For example Final payout, first check"
+            [class]="fieldClass"
+            (input)="nameEdited = true"
+          />
+          <p class="text-xs text-ink-muted">This is what the participant sees on the payment.</p>
+        </div>
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="flex flex-col gap-1.5">
             <label for="payment-amount" [class]="labelClass">Amount paid</label>
@@ -294,7 +307,9 @@ export class PaymentFormComponent implements OnInit {
     checkNumber: '',
     paidBy: this.programs.program()?.partner?.name ?? '',
     note: '',
+    paymentName: '',
   });
+  nameEdited = false;
   private readonly amount = toSignal(this.form.controls.amount.valueChanges, { initialValue: '' });
   readonly amountProblem = computed(() =>
     AMOUNT_PATTERN.test(normalizeAmount(this.amount())) ? '' : 'Enter the amount paid, for example 250.00',
@@ -319,6 +334,10 @@ export class PaymentFormComponent implements OnInit {
 
   chooseStage(key: string): void {
     this.stage.set(key);
+    if (!this.nameEdited || !this.form.controls.paymentName.value.trim()) {
+      this.nameEdited = false;
+      this.form.controls.paymentName.setValue(stageLabel(resolveSetup(this.programs.program()?.setup), key));
+    }
     const amount = this.stageOptions().find((option) => option.key === key)?.amount;
     if (amount) this.form.controls.amount.setValue(amount.toFixed(2));
   }
@@ -356,6 +375,7 @@ export class PaymentFormComponent implements OnInit {
       checkNumber: value.checkNumber,
       paidBy: value.paidBy,
       note: value.note,
+      name: value.paymentName,
       proofs,
       onSaved: (payment) => {
         this.snackBar.open(`Payment to ${this.name()} recorded`);

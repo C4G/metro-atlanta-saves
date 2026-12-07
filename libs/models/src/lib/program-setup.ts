@@ -147,6 +147,9 @@ const knownStageLabel = (stage: string) => {
 export const stageLabel = (setup: ProgramSetup, stage: string) =>
   payoutStages(setup).find(({ key }) => key === stage)?.label ?? knownStageLabel(stage);
 
+export const paymentLabel = (setup: ProgramSetup, payment: { name?: string | null; stage?: string | null }) =>
+  payment.name?.trim() || stageLabel(setup, payment.stage ?? FINAL_STAGE);
+
 export const finalPayoutCap = (setup: ProgramSetup) =>
   Math.max(setup.matchCap - setup.midPayouts.reduce((sum, payout) => sum + payout.amount, 0), 0);
 
