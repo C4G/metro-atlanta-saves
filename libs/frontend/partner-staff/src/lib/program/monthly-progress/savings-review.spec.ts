@@ -76,7 +76,7 @@ describe('SavingsReviewComponent', () => {
       checkpoint: checkpoint({ reportedSavedMoney: 200 }),
     });
     expect((element.querySelector('input') as HTMLInputElement).value).toBe('200');
-    expect(element.textContent).toContain('Maya Johnson entered $200.00');
+    expect(element.textContent).toContain('Maya Johnson reported $200.00');
 
     type('180');
     button('Approve and save')?.click();
@@ -111,7 +111,7 @@ describe('SavingsReviewComponent', () => {
     button('Not accepted')?.click();
     fixture.detectChanges();
     expect(reviewSavings).not.toHaveBeenCalled();
-    expect(element.textContent).toContain('Send the statement back?');
+    expect(element.textContent).toContain('Send the receipt back?');
     button('Send it back')?.click();
     expect(reviewSavings).toHaveBeenCalledWith({ action: 'reject', checkpointId: 'month-2' });
   });
@@ -129,7 +129,7 @@ describe('SavingsReviewComponent', () => {
       }),
     });
     expect(element.textContent).toContain('$180.00');
-    expect(element.textContent).toMatch(/Entered by Dana Brooks\s+on Apr 3, 2027/);
+    expect(element.textContent).toMatch(/Approved by Dana Brooks\s+on Apr 3, 2027/);
 
     button('Change amount')?.click();
     fixture.detectChanges();
@@ -166,11 +166,33 @@ describe('SavingsReviewComponent', () => {
       checkpoint: checkpoint({ reportedSavedMoney: 200, savingsRejectedAt: new Date('2027-04-03T15:00:00Z') }),
     });
     expect((element.querySelector('input') as HTMLInputElement).value).toBe('');
-    expect(element.textContent).toContain('The statement was not accepted. You can still enter the amount.');
+    expect(element.textContent).toContain('Maya Johnson was asked for a new receipt. You can still enter the amount.');
     type('60');
     button('Save amount')?.click();
     expect(reviewSavings).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'edit', checkpointId: 'month-2', savedMoney: 60 }),
+    );
+  });
+
+  it('shows the step, and saves a credit score with the amount when the program tracks it', () => {
+    const { fixture, element, button, type } = render({
+      id: 'person-1',
+      name: 'Maya Johnson',
+      month: 2,
+      savings: 'waiting',
+      checkpoint: checkpoint({ reportedSavedMoney: 200, creditScore: 612 }),
+    });
+    fixture.componentRef.setInput('tracksCredit', true);
+    fixture.detectChanges();
+    expect(element.querySelector('mas-receipt-tracker')?.textContent).toContain('Pending approval');
+    const credit = element.querySelector('input[inputmode=numeric]') as HTMLInputElement;
+    expect(credit.value).toBe('612');
+    credit.value = '640';
+    credit.dispatchEvent(new Event('input'));
+    type('200');
+    button('Approve and save')?.click();
+    expect(reviewSavings).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'approve', savedMoney: 200, creditScore: 640 }),
     );
   });
 });

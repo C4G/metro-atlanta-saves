@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { AuthStore } from '@mas/frontend-shared-auth';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -109,7 +119,7 @@ import { MonthReceiptsStore } from '@mas/frontend-shared-data-access';
           }
         </ul>
       }
-      @if (!archive() && !store.loading() && !store.loadFailed()) {
+      @if (!archive() && !locked() && !store.loading() && !store.loadFailed()) {
         <div class="flex flex-col items-center gap-1 rounded-xl border border-dashed border-brand/45 p-3 text-center">
           <input
             #files
@@ -155,8 +165,26 @@ export class MonthReceiptsComponent {
   readonly checkpointId = input.required<string>();
   readonly monthName = input.required<string>();
   readonly archive = input(false);
+  readonly locked = input(false);
   readonly noun = input('receipts');
+  readonly changed = output<void>();
   readonly store = inject(MonthReceiptsStore);
+  private receiptKey: string | null = null;
+  readonly changeEffect = effect(() => {
+    const loading = this.store.loading();
+    const key = this.store
+      .receipts()
+      .map(({ id }) => id)
+      .join(',');
+    untracked(() => {
+      if (loading) {
+        this.receiptKey = null;
+        return;
+      }
+      if (this.receiptKey !== null && this.receiptKey !== key) this.changed.emit();
+      this.receiptKey = key;
+    });
+  });
   readonly auth = inject(AuthStore);
   readonly confirmingId = signal<string | null>(null);
   private readonly dialog = inject(MatDialog);

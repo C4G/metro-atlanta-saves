@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { formatCurrency, NgTemplateOutlet } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,6 +7,7 @@ import {
   inject,
   Injector,
   input,
+  LOCALE_ID,
   untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -20,7 +21,7 @@ import {
   SpinnerComponent,
 } from '@mas/frontend-shared-components';
 import { MonthTaskStatus, ProgramsStore, RosterStatus, TaskReviewStore } from '@mas/frontend-shared-data-access';
-import { resolveSetup } from '@mas/models';
+import { resolveSetup, SavingsReviewState } from '@mas/models';
 import {
   AVATAR,
   AVATAR_SM,
@@ -35,7 +36,7 @@ import {
   SEGMENT_BUTTON,
 } from '../ui/staff-ui';
 import { openMonthlyPlan } from './monthly-plan-dialog.component';
-import { SavingsReviewComponent } from './savings-review.component';
+import { SAVINGS_PILLS, SavingsReviewComponent } from './savings-review.component';
 
 export const ROSTER_PILLS: Record<RosterStatus, string> = {
   review: PILLS.brand,
@@ -342,7 +343,7 @@ const CELL =
                   <li>
                     <button
                       type="button"
-                      class="grid w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-xl border p-2 text-left transition-colors hover:border-brand/70 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:grid-cols-[2.5rem_minmax(0,1fr)_11rem_6.5rem_auto] sm:pr-3"
+                      class="grid w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-xl border p-2 text-left transition-colors hover:border-brand/70 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:grid-cols-[2.5rem_minmax(0,1fr)_10rem_7rem_auto] sm:pr-3"
                       [class]="selected ? selectedRowClass : rowClass"
                       [attr.aria-pressed]="selected"
                       (click)="select(person.id)"
@@ -369,8 +370,12 @@ const CELL =
                           {{ person.completeCount }}/{{ person.tasks.length }}
                         </span>
                       </span>
-                      <span class="hidden text-xs text-ink-muted sm:block">
-                        {{ person.documents.length }} {{ person.documents.length === 1 ? 'document' : 'documents' }}
+                      <span
+                        class="col-span-2 col-start-2 row-start-3 justify-self-start sm:col-span-1 sm:col-start-auto sm:row-start-auto"
+                        [class]="savingsPills[person.savings]"
+                        [attr.aria-label]="'Receipt: ' + savingsLabel(person)"
+                      >
+                        {{ savingsLabel(person) }}
                       </span>
                       <span
                         class="col-start-3 row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto"
@@ -511,17 +516,7 @@ const CELL =
 
                 <div class="flex flex-col gap-2.5">
                   <h3 class="text-sm font-bold">Monthly update</h3>
-                  <mas-savings-review [entry]="detail" />
-                  @if (tracksCredit()) {
-                    <dl>
-                      <div class="rounded-xl border border-dashed border-brand/30 p-3">
-                        <dt class="text-xs text-ink-muted">Credit score</dt>
-                        <dd class="mt-1 text-lg font-bold tabular-nums">
-                          {{ detail.checkpoint?.creditScore ?? '—' }}
-                        </dd>
-                      </div>
-                    </dl>
-                  }
+                  <mas-savings-review [entry]="detail" [tracksCredit]="tracksCredit()" />
                   @if (detail.checkpoint?.application; as notes) {
                     <p
                       class="whitespace-pre-line rounded-xl border border-outline/55 p-3 text-sm leading-6 text-ink-muted"
@@ -627,6 +622,15 @@ export default class MonthlyProgressComponent {
     return resolveSetup(program?.id === this.id() ? program.setup : null).creditScore;
   });
   readonly rosterPills = ROSTER_PILLS;
+  readonly savingsPills = SAVINGS_PILLS;
+  private readonly locale = inject(LOCALE_ID);
+
+  savingsLabel(person: { savings: SavingsReviewState; checkpoint: { savedMoney: number | null } | null }): string {
+    if (person.savings === 'confirmed') {
+      return formatCurrency(person.checkpoint?.savedMoney ?? 0, this.locale, '$', 'USD', '1.2-2');
+    }
+    return { waiting: 'To review', rejected: 'Not accepted', none: 'No receipt' }[person.savings];
+  }
   readonly pills = PILLS;
   readonly statusLabel = taskStatusLabel;
   readonly segmentClass = SEGMENT;

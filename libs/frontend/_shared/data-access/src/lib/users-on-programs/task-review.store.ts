@@ -41,8 +41,15 @@ export type ParticipantMonth = {
 };
 
 export type SavingsReview =
-  | { action: 'approve'; checkpointId: string; savedMoney: number }
-  | { action: 'edit'; checkpointId: string | null; userId: string; month: number; savedMoney: number }
+  | { action: 'approve'; checkpointId: string; savedMoney: number; creditScore?: number | null }
+  | {
+      action: 'edit';
+      checkpointId: string | null;
+      userId: string;
+      month: number;
+      savedMoney: number;
+      creditScore?: number | null;
+    }
   | { action: 'reject'; checkpointId: string };
 
 export const savingsKey = (checkpointId: string | null | undefined, userId: string, month: number) =>
@@ -472,6 +479,7 @@ export const TaskReviewStore = signalStore(
               : review.action === 'approve'
                 ? http.post<TaskReviewCheckpoint>(`/api/checkpoints/${review.checkpointId}/approve`, {
                     savedMoney: review.savedMoney,
+                    ...(review.creditScore !== undefined && { creditScore: review.creditScore }),
                   })
                 : (review.checkpointId
                     ? of({ id: review.checkpointId })
@@ -483,6 +491,7 @@ export const TaskReviewStore = signalStore(
                     switchMap(({ id }) =>
                       http.put<TaskReviewCheckpoint>(`/api/checkpoints/${id}/savings`, {
                         savedMoney: review.savedMoney,
+                        ...(review.creditScore !== undefined && { creditScore: review.creditScore }),
                       }),
                     ),
                   );
@@ -518,6 +527,7 @@ export const TaskReviewStore = signalStore(
                                 : {
                                     ...entry,
                                     savedMoney: saved.savedMoney,
+                                    creditScore: saved.creditScore,
                                     savingsConfirmedAt: saved.savingsConfirmedAt,
                                     savingsRejectedAt: saved.savingsRejectedAt,
                                     savingsConfirmedBy: saved.savingsConfirmedBy ?? null,

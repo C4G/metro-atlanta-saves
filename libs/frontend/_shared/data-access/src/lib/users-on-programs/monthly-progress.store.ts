@@ -15,7 +15,6 @@ import { UsersOnProgramsStore } from './users-on-programs.store';
 type ProgressResponse = { checkpointNames: CheckpointName[]; checkpoints: ExtendedCheckpoint[] };
 type ProgressSubmission = {
   name: string;
-  creditScore: number | null;
   application: string;
   onSaved: () => void;
 };
@@ -192,6 +191,18 @@ export const MonthlyProgressStore = signalStore(
         }),
       ),
     ),
+    refresh: rxMethod<void>(
+      pipe(
+        switchMap(() =>
+          http.get<ProgressResponse>(`/api/checkpoints/my/program/${store.programId()}`).pipe(
+            tapResponse({
+              next: ({ checkpoints }) => patchState(store, { checkpoints }),
+              error: () => undefined,
+            }),
+          ),
+        ),
+      ),
+    ),
     save: rxMethod<ProgressSubmission>(
       pipe(
         exhaustMap(({ name, onSaved, ...body }) => {
@@ -207,7 +218,7 @@ export const MonthlyProgressStore = signalStore(
                   patchState(store, {
                     checkpoints: [checkpoint, ...store.checkpoints().filter((entry) => entry.id !== checkpoint.id)],
                   });
-                  snackBar.open(`${name} progress saved.`, undefined, { duration: 4000 });
+                  snackBar.open(`${name} note saved.`);
                   onSaved();
                 },
                 error: () =>

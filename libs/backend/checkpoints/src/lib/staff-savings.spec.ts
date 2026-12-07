@@ -30,8 +30,8 @@ describe('Staff-entered savings', () => {
 
   it('approves a statement with the amount and the staff member who entered it', async () => {
     prisma.checkpoint.findUnique.mockResolvedValue({ id: 'month-1', programId: 'program-1', images: [{ id: 'img' }] });
-    await controller.approve(request('Partner_Staff'), 'month-1', { savedMoney: 180 });
-    expect(service.approve).toHaveBeenCalledWith('month-1', 180, 'staff-1');
+    await controller.approve(request('Partner_Staff'), 'month-1', { savedMoney: 180, creditScore: 640 });
+    expect(service.approve).toHaveBeenCalledWith('month-1', 180, 'staff-1', 640);
   });
 
   it('needs a statement before approving', async () => {
@@ -53,7 +53,7 @@ describe('Staff-entered savings', () => {
   it('lets staff enter an amount without an approved statement', async () => {
     service.findOne.mockResolvedValue({ id: 'month-1', programId: 'program-1', savedMoney: null });
     await controller.updateSavings(request('Administrator'), 'month-1', { savedMoney: 90 });
-    expect(service.updateSavings).toHaveBeenCalledWith('month-1', 90, 'staff-1');
+    expect(service.updateSavings).toHaveBeenCalledWith('month-1', 90, 'staff-1', undefined);
   });
 
   it('keeps entering amounts to staff of the same partner', async () => {

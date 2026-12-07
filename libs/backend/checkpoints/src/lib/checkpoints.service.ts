@@ -69,7 +69,6 @@ export class CheckpointsService {
             const existing = entries[0];
             const data = body
               ? {
-                  creditScore: body.creditScore ?? null,
                   application: body.application?.trim() || null,
                 }
               : {};
@@ -170,13 +169,14 @@ export class CheckpointsService {
     }
   }
 
-  async approve(id: string, savedMoney: number, staffId: string) {
+  async approve(id: string, savedMoney: number, staffId: string, creditScore?: number | null) {
     const [, checkpoint] = await this.prismaService.$transaction([
       this.prismaService.image.updateMany({ where: { checkpointId: id }, data: { imageVerified: true } }),
       this.prismaService.checkpoint.update({
         where: { id },
         data: {
           savedMoney,
+          ...(creditScore !== undefined && { creditScore }),
           savingsConfirmedAt: new Date(),
           savingsConfirmedById: staffId,
           savingsRejectedAt: null,
@@ -218,10 +218,16 @@ export class CheckpointsService {
     return saved;
   }
 
-  async updateSavings(id: string, savedMoney: number, staffId: string) {
+  async updateSavings(id: string, savedMoney: number, staffId: string, creditScore?: number | null) {
     return this.prismaService.checkpoint.update({
       where: { id },
-      data: { savedMoney, savingsConfirmedAt: new Date(), savingsConfirmedById: staffId, updatedAt: new Date() },
+      data: {
+        savedMoney,
+        ...(creditScore !== undefined && { creditScore }),
+        savingsConfirmedAt: new Date(),
+        savingsConfirmedById: staffId,
+        updatedAt: new Date(),
+      },
       include: { images: true, savingsConfirmedBy: CONFIRMER },
     });
   }

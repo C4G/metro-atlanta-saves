@@ -178,7 +178,7 @@ export class CheckpointsController {
   async approve(
     @Req() request: Request & { user: UserFull },
     @Param('id') id: string,
-    @Body() { savedMoney }: ConfirmSavingsDto,
+    @Body() { savedMoney, creditScore }: ConfirmSavingsDto,
   ) {
     const checkpoint = await this.prismaService.checkpoint.findUnique({
       where: { id },
@@ -194,7 +194,7 @@ export class CheckpointsController {
     if (validateUserAnyRole(request, program.partnerId)) {
       throw new UnauthorizedException(['You can only approve images for your associated program']);
     }
-    return this.checkpointsService.approve(id, savedMoney, request.user.id);
+    return this.checkpointsService.approve(id, savedMoney, request.user.id, creditScore);
   }
 
   @Post(':id/reject')
@@ -221,7 +221,7 @@ export class CheckpointsController {
   async updateSavings(
     @Req() request: Request & { user: UserFull },
     @Param('id') id: string,
-    @Body() { savedMoney }: ConfirmSavingsDto,
+    @Body() { savedMoney, creditScore }: ConfirmSavingsDto,
   ) {
     const checkpoint = await this.checkpointsService.findOne(id);
     if (checkpoint == null) {
@@ -231,7 +231,7 @@ export class CheckpointsController {
     if (validateUserAnyRole(request, program.partnerId)) {
       throw new UnauthorizedException(['You can only change savings for your associated program']);
     }
-    return this.checkpointsService.updateSavings(id, savedMoney, request.user.id);
+    return this.checkpointsService.updateSavings(id, savedMoney, request.user.id, creditScore);
   }
 
   private assertStaffForSavings(request: Request & { user: UserFull }, savedMoney: number | null | undefined) {

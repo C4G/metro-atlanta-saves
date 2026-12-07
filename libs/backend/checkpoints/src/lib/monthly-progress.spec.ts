@@ -23,7 +23,7 @@ describe('Participant monthly progress', () => {
     entries.mockResolvedValue([]);
   });
 
-  it('updates the enrolled participant’s existing blank month instead of creating another entry', async () => {
+  it('updates the enrolled participant’s existing blank month instead of creating another entry, leaving the credit score to staff', async () => {
     entries.mockResolvedValue([{ id: 'existing-month', images: [] }]);
     await service.saveParticipantProgress('participant-1', 'program-1', 'Month 3', body);
     expect(enrollment).toHaveBeenCalledWith(
@@ -34,7 +34,7 @@ describe('Participant monthly progress', () => {
     );
     expect(update).toHaveBeenCalledWith({
       where: { id: 'existing-month' },
-      data: { creditScore: 640, application: 'Made progress' },
+      data: { application: 'Made progress' },
       include: { images: true },
     });
     expect(create).not.toHaveBeenCalled();
@@ -50,7 +50,6 @@ describe('Participant monthly progress', () => {
         userId: 'participant-1',
         programId: 'program-1',
         name: 'Month 3',
-        creditScore: null,
         application: null,
       },
       include: { images: true },

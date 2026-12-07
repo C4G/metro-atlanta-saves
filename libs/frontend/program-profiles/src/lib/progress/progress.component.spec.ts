@@ -126,14 +126,15 @@ describe('ProgressComponent', () => {
     expect(element.querySelector('#month-heading-2')).not.toBeNull();
   });
 
-  it('leaves the amount to the program team and saves only the participant’s own fields', () => {
+  it('asks only for the receipt and a note, and saves just the note', () => {
     const { element } = setup();
     const update = element.querySelector('[aria-labelledby="update-heading-2"]');
     expect(update?.querySelector('#saved-2')).toBeNull();
-    expect(update?.textContent).toContain('Not entered yet');
+    expect(update?.querySelector('#credit-2')).toBeNull();
+    expect(update?.textContent).toContain('to send it for approval');
     update?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
     const request = TestBed.inject(HttpTestingController).expectOne((req) => req.method === 'PUT');
-    expect(request.request.body).toEqual({ creditScore: null, application: '' });
+    expect(request.request.body).toEqual({ application: '' });
   });
 
   it('shows the amount staff confirmed and statements still waiting', () => {
@@ -148,11 +149,13 @@ describe('ProgressComponent', () => {
       },
       { id: 'm2', name: 'Month 2', savedMoney: null, updatedAt: image.createdAt, images: [image] },
     ]);
-    expect(element.querySelector('[aria-labelledby="update-heading-2"]')?.textContent).toContain('Waiting for review');
+    const pending = element.querySelector('[aria-labelledby="update-heading-2"]');
+    expect(pending?.textContent).toContain('Pending approval');
+    expect(pending?.querySelector('mas-receipt-tracker')).not.toBeNull();
     element.querySelector<HTMLButtonElement>('[aria-label="Previous month"]')?.click();
     fixture.detectChanges();
     const first = element.querySelector('[aria-labelledby="update-heading-1"]')?.textContent;
     expect(first).toContain('$180.00');
-    expect(first).toContain('Confirmed by your program team');
+    expect(first).toContain('Approved by your program team');
   });
 });
