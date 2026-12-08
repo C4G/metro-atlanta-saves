@@ -1,5 +1,5 @@
-import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { formatCurrency, NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID, output } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { CreditBonusPayment, finalPayoutCap, MidPayout, ProgramSetup } from '@mas/models';
 import { FieldHelpComponent } from '../ui/field-help.component';
@@ -10,16 +10,15 @@ export const SETUP_ROW =
 export const SETUP_TITLE = 'flex items-center gap-2 text-sm font-bold';
 export const SETUP_ICON = 'mas-icon-sm text-ink-muted';
 
-export const money = (value: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(value);
+export const money = (value: number, locale: string) => formatCurrency(value, locale, '$', 'USD', '1.0-0');
 
-export const payoutSummary = (setup: ProgramSetup) => {
+export const payoutSummary = (setup: ProgramSetup, locale: string) => {
   const rest = finalPayoutCap(setup);
   return setup.midPayouts.length
     ? `Participants get ${setup.midPayouts
-        .map(({ amount, month }) => `${money(amount)} after month ${month}`)
-        .join(', ')}, then the rest, up to ${money(rest)}, at graduation.`
-    : `Participants get the whole match, up to ${money(setup.matchCap)}, at graduation.`;
+        .map(({ amount, month }) => `${money(amount, locale)} after month ${month}`)
+        .join(', ')}, then the rest, up to ${money(rest, locale)}, at graduation.`
+    : `Participants get the whole match, up to ${money(setup.matchCap, locale)}, at graduation.`;
 };
 
 export const nextMidMonth = (setup: ProgramSetup, months: number) =>
@@ -264,7 +263,7 @@ export class SetupEditorComponent {
   readonly months = input.required<number>();
   readonly valueChange = output<ProgramSetup>();
 
-  readonly money = money;
+  private readonly locale = inject(LOCALE_ID);
   readonly positive = positive;
   readonly fieldClass = FIELD;
   readonly segmentClass = SEGMENT + ' flex-wrap';
@@ -283,11 +282,11 @@ export class SetupEditorComponent {
   );
   readonly controlsClass = 'flex min-w-0 flex-wrap items-center gap-2.5';
 
-  readonly summary = computed(() => payoutSummary(this.value()));
+  readonly summary = computed(() => payoutSummary(this.value(), this.locale));
   readonly goalNote = computed(() => {
     const setup = this.value();
     return setup.savingsRule === 'monthly'
-      ? `${money(setup.savingsAmount * this.months())} over ${this.months()} months`
+      ? `${money(setup.savingsAmount * this.months(), this.locale)} over ${this.months()} months`
       : `by the end of month ${this.months()}`;
   });
   readonly track = computed(() =>
@@ -298,7 +297,7 @@ export class SetupEditorComponent {
       return {
         month,
         name: last ? 'Grad.' : `M${month}`,
-        label: mid ? money(mid.amount) : last ? 'Rest' : '',
+        label: mid ? money(mid.amount, this.locale) : last ? 'Rest' : '',
         pays: !!mid || last,
       };
     }),

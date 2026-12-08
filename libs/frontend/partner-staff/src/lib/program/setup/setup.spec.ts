@@ -10,8 +10,8 @@ const setup = (overrides: Partial<ProgramSetup> = {}): ProgramSetup => ({ ...DEF
 
 describe('setup helpers', () => {
   it('describes when the match is paid', () => {
-    expect(payoutSummary(setup())).toBe('Participants get the whole match, up to $600, at graduation.');
-    expect(payoutSummary(setup({ matchCap: 500, midPayouts: [{ month: 2, amount: 200, proof: true }] }))).toBe(
+    expect(payoutSummary(setup(), 'en-US')).toBe('Participants get the whole match, up to $600, at graduation.');
+    expect(payoutSummary(setup({ matchCap: 500, midPayouts: [{ month: 2, amount: 200, proof: true }] }), 'en-US')).toBe(
       'Participants get $200 after month 2, then the rest, up to $300, at graduation.',
     );
   });
@@ -29,20 +29,20 @@ describe('setup helpers', () => {
   });
 
   it('summarises a setup for partner staff, marking what is off', () => {
-    const rows = setupSummaryRows(setup({ creditScore: false, creditBonus: null, income: false }), 5);
+    const rows = setupSummaryRows(setup({ creditScore: false, creditBonus: null, income: false }), 5, 'en-US');
     expect(rows.find(({ label }) => label === 'Savings goal')?.value).toBe('$100 every month, $500 in all');
     expect(rows.find(({ label }) => label === 'Credit score')).toEqual(
       expect.objectContaining({ value: 'Off · participants aren’t asked for a credit score', on: false }),
     );
     expect(rows.some(({ label }) => label === 'Credit bonus')).toBe(false);
     expect(rows.map(({ label }) => label).slice(2, 4)).toEqual(['Income', 'Credit score']);
-    const withBonus = setupSummaryRows(setup({ creditBonusPayment: 'separate' }), 6);
+    const withBonus = setupSummaryRows(setup({ creditBonusPayment: 'separate' }), 6, 'en-US');
     expect(withBonus.find(({ label }) => label === 'Credit bonus')?.value).toBe(
       '$100 for a rise of 30 points or more, as its own payment',
     );
-    expect(setupSummaryRows(setup({ creditBonus: null }), 6).find(({ label }) => label === 'Credit bonus')?.value).toBe(
-      'No credit bonus',
-    );
+    expect(
+      setupSummaryRows(setup({ creditBonus: null }), 6, 'en-US').find(({ label }) => label === 'Credit bonus')?.value,
+    ).toBe('No credit bonus');
   });
 
   it('adds workshops once, ignoring case and spaces', () => {

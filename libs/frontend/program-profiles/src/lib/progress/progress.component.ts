@@ -8,11 +8,12 @@ import {
   inject,
   Injector,
   input,
+  LOCALE_ID,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { CurrencyPipe, DatePipe, NgTemplateOutlet } from '@angular/common';
+import { CurrencyPipe, DatePipe, formatCurrency, NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
@@ -42,12 +43,8 @@ import {
 } from '@mas/frontend-shared-data-access';
 import { MonthReceiptsComponent } from './month-receipts.component';
 
-const participantGoalHint = (setup: ProgramSetup, months: number) => {
-  const amount = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 0,
-  }).format(setup.savingsAmount);
+const participantGoalHint = (setup: ProgramSetup, months: number, locale: string) => {
+  const amount = formatCurrency(setup.savingsAmount, locale, '$', 'USD', '1.0-0');
   return setup.savingsRule === 'monthly'
     ? `Goal: ${amount} this month`
     : `Goal: ${amount} by the end of month ${Math.max(months, 1)}`;
@@ -579,7 +576,10 @@ export default class ProgressComponent {
     return resolveSetup(program?.id === this.id() ? program.setup : null);
   });
   readonly noun = computed(() => (this.setup().savingsDestination === 'brokerage' ? 'statement' : 'receipt'));
-  readonly goalHint = computed(() => participantGoalHint(this.setup(), this.progressStore.trackerMonths().length));
+  private readonly locale = inject(LOCALE_ID);
+  readonly goalHint = computed(() =>
+    participantGoalHint(this.setup(), this.progressStore.trackerMonths().length, this.locale),
+  );
   readonly now = new Date();
 
   openMaterial(material: ProgramMaterialView): void {

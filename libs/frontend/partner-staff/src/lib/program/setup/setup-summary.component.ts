@@ -1,18 +1,18 @@
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, LOCALE_ID } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { ProgramSetup } from '@mas/models';
 import { money } from './setup-editor.component';
 
 export type SetupSummaryRow = { icon: string; label: string; value: string; on: boolean };
 
-export const setupSummaryRows = (setup: ProgramSetup, months: number): SetupSummaryRow[] => [
+export const setupSummaryRows = (setup: ProgramSetup, months: number, locale: string): SetupSummaryRow[] => [
   {
     icon: 'savings',
     label: 'Savings goal',
     value:
       setup.savingsRule === 'monthly'
-        ? `${money(setup.savingsAmount)} every month, ${money(setup.savingsAmount * months)} in all`
-        : `${money(setup.savingsAmount)} by the end`,
+        ? `${money(setup.savingsAmount, locale)} every month, ${money(setup.savingsAmount * months, locale)} in all`
+        : `${money(setup.savingsAmount, locale)} by the end`,
     on: true,
   },
   {
@@ -37,7 +37,7 @@ export const setupSummaryRows = (setup: ProgramSetup, months: number): SetupSumm
           icon: 'redeem',
           label: 'Credit bonus',
           value: setup.creditBonus
-            ? `${money(setup.creditBonus.amount)} for a rise of ${setup.creditBonus.points} points or more, ${setup.creditBonusPayment === 'separate' ? 'as its own payment' : 'with the graduation payout'}`
+            ? `${money(setup.creditBonus.amount, locale)} for a rise of ${setup.creditBonus.points} points or more, ${setup.creditBonusPayment === 'separate' ? 'as its own payment' : 'with the graduation payout'}`
             : 'No credit bonus',
           on: !!setup.creditBonus,
         },
@@ -46,14 +46,14 @@ export const setupSummaryRows = (setup: ProgramSetup, months: number): SetupSumm
   {
     icon: 'percent',
     label: 'Match',
-    value: `${setup.matchRule === 'saved' ? 'Equal to what they saved' : 'Fixed, when they reach the goal'}, up to ${money(setup.matchCap)}`,
+    value: `${setup.matchRule === 'saved' ? 'Equal to what they saved' : 'Fixed, when they reach the goal'}, up to ${money(setup.matchCap, locale)}`,
     on: true,
   },
   {
     icon: 'event_repeat',
     label: 'Payout schedule',
     value: setup.midPayouts.length
-      ? `${setup.midPayouts.map(({ amount, month }) => `${money(amount)} after month ${month}`).join(', ')}, the rest at graduation`
+      ? `${setup.midPayouts.map(({ amount, month }) => `${money(amount, locale)} after month ${month}`).join(', ')}, the rest at graduation`
       : 'The whole match at graduation',
     on: true,
   },
@@ -90,5 +90,6 @@ export const setupSummaryRows = (setup: ProgramSetup, months: number): SetupSumm
 export class SetupSummaryComponent {
   readonly setup = input.required<ProgramSetup>();
   readonly months = input.required<number>();
-  readonly rows = computed(() => setupSummaryRows(this.setup(), this.months()));
+  private readonly locale = inject(LOCALE_ID);
+  readonly rows = computed(() => setupSummaryRows(this.setup(), this.months(), this.locale));
 }

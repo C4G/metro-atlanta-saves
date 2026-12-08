@@ -28,8 +28,10 @@ export const checkinDate = (value: string) => new Date(`${value}T12:00:00`).toIS
 export const workshopProgress = (tracker: ParticipantTrackerView | null) =>
   tracker ? `${tracker.workshops.filter(({ attendedAt }) => attendedAt).length} of ${tracker.workshops.length}` : '';
 
+const initialState: TrackerState = { base: '', tracker: null, loading: false, pending: [], saving: false, error: '' };
+
 const ParticipantTrackerStore = signalStore(
-  withState<TrackerState>({ base: '', tracker: null, loading: false, pending: [], saving: false, error: '' }),
+  withState(initialState),
   withMethods((store, http = inject(HttpClient), snackBar = inject(MatSnackBar)) => ({
     load: rxMethod<{ programId: string; userId: string }>(
       pipe(
