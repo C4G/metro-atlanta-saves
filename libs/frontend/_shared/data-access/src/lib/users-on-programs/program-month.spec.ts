@@ -19,4 +19,13 @@ describe('program month helpers', () => {
   ])('counts months from a start date of %p', (start, today, expected) => {
     expect(monthOfProgram(start, new Date(`${today}T12:00:00`))).toBe(expected);
   });
+
+  it('uses saved month dates, staying on the last month during a break', () => {
+    const monthDates = [
+      { start: '2026-10-01', end: '2026-10-31' },
+      { start: '2026-11-15', end: '2026-12-14' },
+    ];
+    expect(monthOfProgram('2026-10-01', new Date('2026-11-05T12:00:00'), monthDates)).toBe(1);
+    expect(monthOfProgram('2026-10-01', new Date('2026-11-15T12:00:00'), monthDates)).toBe(2);
+  });
 });

@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-allies-on-programs',
   preset: '../../../jest.preset.js',

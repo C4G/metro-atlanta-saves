@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-requirements',
   preset: '../../../jest.preset.js',

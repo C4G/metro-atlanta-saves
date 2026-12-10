@@ -1,6 +1,7 @@
 import { toDateValue, toNumber } from './edit-participant-dialog.component';
-import { toProgramDate } from './program-settings-dialog.component';
-import { fileSizeLabel, MAX_PROOF_BYTES, proofProblem } from './record-payment-dialog.component';
+import { DEFAULT_PROGRAM_SETUP } from '@mas/models';
+import { setupChanged, toProgramDate } from './program-settings-dialog.component';
+import { fileSizeLabel, MAX_PROOF_BYTES, proofProblem } from './payment-form.component';
 
 describe('manage program window helpers', () => {
   it('reads dates from date fields in local time', () => {
@@ -25,6 +26,11 @@ describe('manage program window helpers', () => {
     expect(proofProblem(file('application/pdf'))).toBe('');
     expect(proofProblem(file('text/plain'))).toBe('Choose a JPG, PNG, WebP, HEIC or PDF file.');
     expect(proofProblem(file('image/png', MAX_PROOF_BYTES + 1))).toBe('Choose a file smaller than 5 MB.');
+  });
+
+  it('notices when the setup changes', () => {
+    expect(setupChanged(DEFAULT_PROGRAM_SETUP, { ...DEFAULT_PROGRAM_SETUP })).toBe(false);
+    expect(setupChanged(DEFAULT_PROGRAM_SETUP, { ...DEFAULT_PROGRAM_SETUP, creditScore: false })).toBe(true);
   });
 
   it('labels file sizes', () => {

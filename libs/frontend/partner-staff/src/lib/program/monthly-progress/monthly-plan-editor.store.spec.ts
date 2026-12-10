@@ -54,9 +54,33 @@ describe('MonthlyPlanEditorStore', () => {
       months: 3,
       month: 1,
       tasks: [
-        { id: 'a', name: 'Budgeting', month: 1, due: '', educationalContentId: null, reminder: null },
-        { id: 'b', name: 'Savings', month: 3, due: '2026-12-01', educationalContentId: null, reminder: null },
-        { id: 'c', name: 'Survey', month: null, due: '', educationalContentId: null, reminder: null },
+        {
+          id: 'a',
+          name: 'Budgeting',
+          month: 1,
+          due: '',
+          educationalContentId: null,
+          reminder: null,
+          requiresReview: true,
+        },
+        {
+          id: 'b',
+          name: 'Savings',
+          month: 3,
+          due: '2026-12-01',
+          educationalContentId: null,
+          reminder: null,
+          requiresReview: true,
+        },
+        {
+          id: 'c',
+          name: 'Survey',
+          month: null,
+          due: '',
+          educationalContentId: null,
+          reminder: null,
+          requiresReview: true,
+        },
       ],
     });
   });
@@ -128,6 +152,29 @@ describe('MonthlyPlanEditorStore', () => {
       requirementId: 'b',
       month: 3,
       reminderDaysBefore: 1,
+    });
+  });
+
+  it('requires review by default and saves tasks that skip it', () => {
+    editor.select(1);
+    editor.startAdding();
+    expect(editor.formView()?.requiresReview).toBe(true);
+    editor.updateForm({ name: 'Watch the welcome video', requiresReview: false });
+    editor.submitForm();
+    editor.startEditing('t0');
+    editor.updateForm({ requiresReview: false });
+    editor.submitForm();
+
+    expect(editor.month().tasks.map(({ meta }) => meta)).toEqual([
+      'No due date · No review',
+      'No due date · No review',
+    ]);
+    const { newTasks, assignments } = editor.submission();
+    expect(newTasks).toEqual([expect.objectContaining({ name: 'Watch the welcome video', requiresReview: false })]);
+    expect(assignments.find(({ requirementId }) => requirementId === 'a')).toEqual({
+      requirementId: 'a',
+      month: 1,
+      requiresReview: false,
     });
   });
 

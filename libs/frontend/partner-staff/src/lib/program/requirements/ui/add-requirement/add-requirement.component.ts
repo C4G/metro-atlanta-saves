@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatError, MatFormField, MatHint, MatInput, MatLabel } from '@angular/material/input';
 import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MatCheckbox } from '@angular/material/checkbox';
 import { MatSelectModule } from '@angular/material/select';
 import { formatDateInput, parseDateInput } from '@mas/frontend-shared-components';
 import { EducationalContentStore, ProgramsStore } from '@mas/frontend-shared-data-access';
@@ -28,6 +29,7 @@ function toLocalDateTimeInput(value: Date | string | null | undefined): { date: 
 @Component({
   selector: 'mas-add-requirement',
   imports: [
+    MatCheckbox,
     MatDialogModule,
     MatDatepickerModule,
     MatInput,
@@ -129,6 +131,12 @@ function toLocalDateTimeInput(value: Date | string | null | undefined): { date: 
               </mat-select>
               <mat-hint>Sent at 9:00 a.m. Eastern time on the selected date.</mat-hint>
             </mat-form-field>
+            <mat-checkbox formControlName="requiresReview" class="mt-2" aria-describedby="requires-review-hint">
+              Require review
+            </mat-checkbox>
+            <p id="requires-review-hint" class="pl-10 text-xs text-ink-muted">
+              Staff check it in Tasks review after it’s marked done.
+            </p>
           </section>
         </div>
       </mat-dialog-content>
@@ -175,6 +183,7 @@ export class AddRequirementComponent {
     dueTime: this.fb.control(toLocalDateTimeInput(this.data?.dueAt).time),
     reminderDaysBefore: this.fb.control<number | null>(this.data?.reminderDaysBefore ?? null),
     month: this.fb.control<number | null>(this.data?.month ?? null),
+    requiresReview: this.fb.control(this.data?.requiresReview ?? true, { nonNullable: true }),
   });
 
   private readonly dueDateText = toSignal(this.requirementForm.controls.dueDate.valueChanges, {

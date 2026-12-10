@@ -1,15 +1,6 @@
-import { IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsOptional, IsString, MaxLength } from 'class-validator';
 
 export class SaveMonthlyProgressDto {
-  @IsNumber({ maxDecimalPlaces: 2, allowInfinity: false, allowNaN: false })
-  @Min(0)
-  savedMoney!: number;
-
-  @IsOptional()
-  @IsInt()
-  @Min(0)
-  creditScore?: number | null;
-
   @IsOptional()
   @IsString()
   @MaxLength(2000)

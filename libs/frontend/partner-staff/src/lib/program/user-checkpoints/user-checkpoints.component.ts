@@ -5,7 +5,8 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { AddCheckpointComponent, AgGridComponent } from '@mas/frontend-shared-components';
-import { CheckpointsStore, UsersStore } from '@mas/frontend-shared-data-access';
+import { CheckpointsStore, ProgramsStore, UsersStore } from '@mas/frontend-shared-data-access';
+import { resolveSetup } from '@mas/models';
 import { type ColDef } from 'ag-grid-community';
 import { CheckpointActionsComponent } from './ui/checkpoint-actions/checkpoint-actions.component';
 
@@ -24,10 +25,12 @@ import { CheckpointActionsComponent } from './ui/checkpoint-actions/checkpoint-a
           <h2 class="text-2xl font-bold mb-3">
             {{ usersStore.user()?.firstName + ' ' + usersStore.user()?.lastName }}'s Checkpoints
           </h2>
-          <span>
-            Credit Score Change:
-            <strong>{{ checkpointsStore.creditScoreChange() }}</strong>
-          </span>
+          @if (tracksCredit()) {
+            <span>
+              Credit Score Change:
+              <strong>{{ checkpointsStore.creditScoreChange() }}</strong>
+            </span>
+          }
           <span>
             Total Savings:
             <strong>{{ checkpointsStore.savingsTotaled() }}</strong>
@@ -55,6 +58,11 @@ export default class UserCheckpointComponent {
   private dialog = inject(MatDialog);
   checkpointsStore = inject(CheckpointsStore);
   usersStore = inject(UsersStore);
+  private programs = inject(ProgramsStore);
+  readonly tracksCredit = computed(() => {
+    const program = this.programs.program();
+    return resolveSetup(program?.id === this.id() ? program.setup : null).creditScore;
+  });
 
   colDefs = computed<ColDef[]>(() => [
     {
@@ -67,10 +75,7 @@ export default class UserCheckpointComponent {
       valueFormatter: (params) =>
         !params.data.savedMoney ? '' : formatCurrency(params.data.savedMoney, 'en-us', '$', '1.2'),
     },
-    {
-      field: 'creditScore',
-      filter: true,
-    },
+    ...(this.tracksCredit() ? [{ field: 'creditScore', filter: true }] : []),
     {
       field: 'hasImage',
       headerName: 'Has Image(s)',
@@ -108,6 +113,13 @@ export default class UserCheckpointComponent {
 
     untracked(() => {
       this.usersStore.getUser(userId);
+    });
+  });
+
+  programEffect = effect(() => {
+    const id = this.id();
+    untracked(() => {
+      if (this.programs.program()?.id !== id) this.programs.getProgram(id);
     });
   });
 

@@ -1,19 +1,30 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { AuthStore } from '@mas/frontend-shared-auth';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { TitleCasePipe } from '@angular/common';
 import { ReceiptPreviewComponent, SpinnerComponent } from '@mas/frontend-shared-components';
 import { MonthReceiptsStore } from '@mas/frontend-shared-data-access';
 
 @Component({
   selector: 'mas-month-receipts',
-  imports: [MatIcon, SpinnerComponent],
+  imports: [MatIcon, SpinnerComponent, TitleCasePipe],
   providers: [MonthReceiptsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="flex flex-col gap-3" [attr.aria-label]="monthName() + ' receipts'">
       <div class="flex items-baseline justify-between gap-3">
-        <h3 class="text-sm font-bold">{{ archive() ? 'Earlier receipts' : 'Receipts' }}</h3>
+        <h3 class="text-sm font-bold">{{ archive() ? 'Earlier ' + noun() : (noun() | titlecase) }}</h3>
         @if (store.receipts().length) {
           <span role="status" class="text-xs tabular-nums text-ink-muted">
             {{ store.receipts().length === 1 ? '1 file' : store.receipts().length + ' files' }}
@@ -108,7 +119,7 @@ import { MonthReceiptsStore } from '@mas/frontend-shared-data-access';
           }
         </ul>
       }
-      @if (!archive() && !store.loading() && !store.loadFailed()) {
+      @if (!archive() && !locked() && !store.loading() && !store.loadFailed()) {
         <div class="flex flex-col items-center gap-1 rounded-xl border border-dashed border-brand/45 p-3 text-center">
           <input
             #files
@@ -129,7 +140,7 @@ import { MonthReceiptsStore } from '@mas/frontend-shared-data-access';
             <span class="relative inline-flex items-center justify-center gap-2">
               <span class="inline-flex items-center gap-2" [class.invisible]="store.uploading()">
                 <mat-icon class="mas-icon-sm" aria-hidden="true">upload</mat-icon>
-                {{ store.receipts().length ? 'Add more receipts' : 'Upload receipts' }}
+                {{ store.receipts().length ? 'Add more ' + noun() : 'Upload ' + noun() }}
               </span>
               @if (store.uploading()) {
                 <mas-spinner class="absolute" />
@@ -154,7 +165,26 @@ export class MonthReceiptsComponent {
   readonly checkpointId = input.required<string>();
   readonly monthName = input.required<string>();
   readonly archive = input(false);
+  readonly locked = input(false);
+  readonly noun = input('receipts');
+  readonly changed = output<void>();
   readonly store = inject(MonthReceiptsStore);
+  private receiptKey: string | null = null;
+  readonly changeEffect = effect(() => {
+    const loading = this.store.loading();
+    const key = this.store
+      .receipts()
+      .map(({ id }) => id)
+      .join(',');
+    untracked(() => {
+      if (loading) {
+        this.receiptKey = null;
+        return;
+      }
+      if (this.receiptKey !== null && this.receiptKey !== key) this.changed.emit();
+      this.receiptKey = key;
+    });
+  });
   readonly auth = inject(AuthStore);
   readonly confirmingId = signal<string | null>(null);
   private readonly dialog = inject(MatDialog);

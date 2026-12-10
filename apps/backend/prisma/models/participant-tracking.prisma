@@ -1,0 +1,28 @@
+model WorkshopAttendance {
+  programId  String
+  program    Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation("WorkshopAttendee", fields: [userId], references: [id], onDelete: Cascade)
+  workshop   String
+  attendedAt DateTime @default(now())
+
+  @@id([programId, userId, workshop])
+  @@map("workshop_attendance")
+}
+
+model ParticipantCheckin {
+  id          String   @id @default(uuid())
+  createdAt   DateTime @default(now())
+  programId   String
+  program     Program  @relation(fields: [programId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User     @relation("CheckinParticipant", fields: [userId], references: [id], onDelete: Cascade)
+  month       Int
+  date        DateTime
+  note        String
+  createdById String?
+  createdBy   User?    @relation("CheckinAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([programId, userId])
+  @@map("participant_checkins")
+}

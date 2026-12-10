@@ -3,11 +3,11 @@ import { formatDate, isPlatformBrowser } from '@angular/common';
 import { computed, effect, inject, LOCALE_ID, PLATFORM_ID, untracked } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthStore } from '@mas/frontend-shared-auth';
-import { ParticipantRequirement } from '@mas/models';
+import { CalendarSession, nextSessionWithin, ParticipantRequirement, sessionDateParts } from '@mas/models';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withHooks, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
-import { filter, finalize, mergeMap, pipe, switchMap, tap } from 'rxjs';
+import { filter, finalize, merge, mergeMap, pipe, switchMap, tap } from 'rxjs';
 import { ProgramsStore } from '../programs/programs.store';
 
 export type CalendarTask = {
@@ -25,6 +25,11 @@ export type CalendarTask = {
   link: string[];
 };
 
+export type CalendarSessionItem = CalendarSession & {
+  isoDate: string;
+  route: string[];
+};
+
 export type RequirementProgramOption = {
   id: string;
   name: string;
@@ -34,6 +39,7 @@ export type RequirementProgramOption = {
 
 type ParticipantRequirementsState = {
   requirements: ParticipantRequirement[];
+  sessions: CalendarSession[];
   savingTaskIds: string[];
   loading: boolean;
   loadFailed: boolean;
@@ -44,6 +50,7 @@ type ParticipantRequirementsState = {
 
 const initialState: ParticipantRequirementsState = {
   requirements: [],
+  sessions: [],
   savingTaskIds: [],
   loading: false,
   loadFailed: false,
@@ -96,7 +103,7 @@ export const ParticipantRequirementsStore = signalStore(
   withState(initialState),
   withComputed(
     (
-      { requirements, hiddenProgramIds, programQuery },
+      { requirements, sessions, hiddenProgramIds, programQuery },
       programsStore = inject(ProgramsStore),
       locale = inject(LOCALE_ID),
       authStore = inject(AuthStore),
@@ -113,6 +120,10 @@ export const ParticipantRequirementsStore = signalStore(
         for (const requirement of requirements()) {
           names.set(requirement.programId, requirement.programName);
           taskCounts.set(requirement.programId, (taskCounts.get(requirement.programId) ?? 0) + 1);
+        }
+        for (const session of sessions()) {
+          names.set(session.programId, session.programName);
+          taskCounts.set(session.programId, (taskCounts.get(session.programId) ?? 0) + 1);
         }
         return [...names]
           .map(([id, name]) => ({ id, name, taskCount: taskCounts.get(id) ?? 0, isVisible: !hidden.has(id) }))
@@ -132,6 +143,24 @@ export const ParticipantRequirementsStore = signalStore(
           return programs().filter((program) => program.name.toLocaleLowerCase(locale).includes(query));
         }),
         visibleRequirements,
+        sessionsByDate: computed(() => {
+          const hidden = new Set(hiddenProgramIds());
+          const staff = authStore.isStaff();
+          const grouped: Record<string, CalendarSessionItem[]> = {};
+          for (const session of sessions()) {
+            if (hidden.has(session.programId)) continue;
+            const isoDate = sessionDateParts(session.startsAt, session.timeZone).isoDate;
+            (grouped[isoDate] ??= []).push({
+              ...session,
+              isoDate,
+              route:
+                session.isEnrolled && !staff
+                  ? ['/program-profiles', session.programId, 'progress']
+                  : ['/partner-staff/programs', session.programId, 'progress'],
+            });
+          }
+          return grouped;
+        }),
         tasksByDate: computed(() => {
           const grouped: Record<string, CalendarTask[]> = {};
           for (const requirement of visibleRequirements()) {
@@ -159,17 +188,35 @@ export const ParticipantRequirementsStore = signalStore(
       };
     },
   ),
+  withComputed(({ sessionsByDate }) => ({
+    nextSession: computed(() =>
+      nextSessionWithin(
+        Object.values(sessionsByDate())
+          .flat()
+          .filter(({ isEnrolled }) => isEnrolled),
+        new Date(),
+      ),
+    ),
+  })),
   withMethods((store, http = inject(HttpClient), snackBar = inject(MatSnackBar)) => ({
     load: rxMethod<void>(
       pipe(
         tap(() => patchState(store, { loading: true, loadFailed: false })),
         switchMap(() =>
-          http.get<ParticipantRequirement[]>('/api/users-on-programs/user/requirements').pipe(
-            tapResponse({
-              next: (requirements) => patchState(store, { requirements }),
-              error: () => patchState(store, { loadFailed: true }),
-              finalize: () => patchState(store, { loading: false }),
-            }),
+          merge(
+            http.get<ParticipantRequirement[]>('/api/users-on-programs/user/requirements').pipe(
+              tapResponse({
+                next: (requirements) => patchState(store, { requirements }),
+                error: () => patchState(store, { loadFailed: true }),
+                finalize: () => patchState(store, { loading: false }),
+              }),
+            ),
+            http.get<CalendarSession[]>('/api/programs/sessions/calendar').pipe(
+              tapResponse({
+                next: (sessions) => patchState(store, { sessions }),
+                error: () => patchState(store, { sessions: [] }),
+              }),
+            ),
           ),
         ),
       ),

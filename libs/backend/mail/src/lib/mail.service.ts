@@ -1,4 +1,4 @@
-import { UserFull } from '@mas/models';
+import { ProgramSessionView, sessionDateParts, sessionTimeLabel, UserFull } from '@mas/models';
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Handlebars, { type TemplateDelegate } from 'handlebars';
@@ -11,6 +11,13 @@ export const RESEND_CLIENT_FACTORY = Symbol('RESEND_CLIENT_FACTORY');
 export type ResendClientFactory = () => Resend;
 
 const RESEND_BATCH_SIZE = 100;
+
+const plainParagraphs = (text: string) =>
+  text
+    .replace(/\r\n/g, '\n')
+    .split(/\n{2,}/)
+    .map((paragraph) => paragraph.split('\n'))
+    .filter((lines) => lines.some((line) => line.trim()));
 
 @Injectable()
 export class MailService {
@@ -80,6 +87,106 @@ export class MailService {
     await this.sendIndividual(email, `Reminder: ${requirementName} is due soon`, html);
   }
 
+  async sendPaymentRecorded({
+    email,
+    firstName,
+    programName,
+    amount,
+    paidAt,
+    programId,
+  }: {
+    email: string;
+    firstName: string;
+    programName: string;
+    amount: number;
+    paidAt: Date;
+    programId: string;
+  }) {
+    const paidOn = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', dateStyle: 'long' }).format(paidAt);
+    const paidAmount = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount);
+    const html = await this.renderTemplate('payment-recorded', {
+      firstName,
+      programName,
+      amount: paidAmount,
+      paidOn,
+      url: `${this.getPublicAppUrl()}/program-profiles/${encodeURIComponent(programId)}/progress`,
+    });
+    await this.sendIndividual(email, `Your ${programName} payout has been sent`, html);
+  }
+
+  async sendSessionReminder({
+    email,
+    firstName,
+    programName,
+    session,
+  }: {
+    email: string;
+    firstName: string;
+    programName: string;
+    session: ProgramSessionView;
+  }) {
+    const { weekday, month, day } = sessionDateParts(session.startsAt, session.timeZone);
+    const when = `${weekday}, ${month} ${day} · ${sessionTimeLabel(session.startsAt, session.endsAt, session.timeZone)}`;
+    const html = await this.renderTemplate('session-reminder', {
+      firstName,
+      programName,
+      sessionName: session.name,
+      when,
+      place: session.place,
+      link: session.link,
+      url: `${this.getPublicAppUrl()}/program-profiles/${encodeURIComponent(session.programId)}/progress`,
+    });
+    await this.sendIndividual(email, `Reminder: ${session.name} is coming up`, html);
+  }
+
+  async sendMaterialAdded({
+    email,
+    firstName,
+    programName,
+    title,
+    programId,
+  }: {
+    email: string;
+    firstName: string;
+    programName: string;
+    title: string;
+    programId: string;
+  }) {
+    const html = await this.renderTemplate('material-added', {
+      firstName,
+      programName,
+      title,
+      url: `${this.getPublicAppUrl()}/program-profiles/${encodeURIComponent(programId)}/materials`,
+    });
+    await this.sendIndividual(email, `New in ${programName}: ${title}`, html);
+  }
+
+  async sendProgramEmail({
+    to,
+    replyTo,
+    subject,
+    body,
+    programName,
+    senderName,
+  }: {
+    to: string;
+    replyTo: string;
+    subject: string;
+    body: string;
+    programName: string;
+    senderName: string;
+  }) {
+    const html = await this.renderTemplate('program-email', {
+      paragraphs: plainParagraphs(body),
+      programName,
+      senderName,
+    });
+    await this.sendIndividual(to, subject, html, {
+      replyTo,
+      fromName: `${senderName.replace(/["<>]/g, '')} via Metro Atlanta Saves`,
+    });
+  }
+
   async sendBulkEmail(emails: string[], subject: string, body: string) {
     await this.sendToRecipients(emails, subject, this.toEmailHtml(body));
   }
@@ -88,13 +195,19 @@ export class MailService {
     await this.sendCampaignToRecipients(emails, subject, this.toEmailHtml(body));
   }
 
-  private async sendIndividual(recipient: string, subject: string, html: string): Promise<void> {
+  private async sendIndividual(
+    recipient: string,
+    subject: string,
+    html: string,
+    { replyTo, fromName }: { replyTo?: string; fromName?: string } = {},
+  ): Promise<void> {
     const resend = this.createResendClient();
     const { data, error } = await resend.emails.send({
-      from: this.getFrom(),
+      from: this.getFrom(fromName),
       to: recipient,
       subject,
       html,
+      ...(replyTo ? { replyTo } : {}),
     });
 
     if (error) {
@@ -192,12 +305,12 @@ export class MailService {
     return url.toString();
   }
 
-  private getFrom(): string {
+  private getFrom(name = 'Metro Atlanta Saves'): string {
     const address = this.configService.get<string>('MAIL_FROM')?.trim();
     if (!address) {
       throw new Error('MAIL_FROM is not configured; cannot send email.');
     }
-    return `Metro Atlanta Saves <${address}>`;
+    return `${name} <${address}>`;
   }
 
   private getPublicAppUrl(): string {

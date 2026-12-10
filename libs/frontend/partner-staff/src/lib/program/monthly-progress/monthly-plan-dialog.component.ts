@@ -25,6 +25,7 @@ import {
   SEGMENT_BUTTON,
 } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
+import { PlanSessionsComponent } from './plan-sessions.component';
 import { MAX_MONTHS, MonthlyPlanEditorStore, toDateInput } from './monthly-plan-editor.store';
 
 export type MonthlyPlanDialogData = { month: number };
@@ -46,7 +47,14 @@ const SMALL_ICON_CONTROL =
 
 @Component({
   selector: 'mas-monthly-plan-dialog',
-  imports: [DateInputComponent, MatIcon, NgTemplateOutlet, SpinnerComponent, WindowFrameComponent],
+  imports: [
+    DateInputComponent,
+    MatIcon,
+    NgTemplateOutlet,
+    PlanSessionsComponent,
+    SpinnerComponent,
+    WindowFrameComponent,
+  ],
   providers: [FrequentTasksStore, MonthlyPlanEditorStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -127,8 +135,15 @@ const SMALL_ICON_CONTROL =
 
           @let month = editor.month();
           <div id="plan-month-panel" role="tabpanel" [attr.aria-label]="month.label" class="flex flex-col gap-2.5">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-base font-bold">{{ month.label }}</h3>
+            <h3 class="text-base font-bold">{{ month.label }}</h3>
+            @if (month.n) {
+              <mas-plan-sessions [month]="month" />
+            }
+            <div class="flex items-center justify-between gap-2" [class.mt-2]="month.n">
+              <h4 class="flex items-center gap-1.5 text-sm font-bold">
+                <mat-icon class="mas-icon-sm text-brand-strong" aria-hidden="true">task_alt</mat-icon>
+                Tasks
+              </h4>
               <span class="text-xs font-bold text-ink-muted">
                 {{ month.tasks.length }} {{ month.tasks.length === 1 ? 'task' : 'tasks' }}
               </span>
@@ -287,6 +302,32 @@ const SMALL_ICON_CONTROL =
                       </p>
                     }
                   </div>
+                  <label
+                    class="flex cursor-pointer items-start gap-3 self-start rounded-xl py-1 pr-2 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand"
+                  >
+                    <input
+                      #reviewBox
+                      type="checkbox"
+                      class="peer sr-only"
+                      [checked]="form.requiresReview"
+                      (change)="editor.updateForm({ requiresReview: reviewBox.checked })"
+                    />
+                    <span
+                      class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border-2"
+                      [class]="form.requiresReview ? 'border-brand bg-brand text-brand-on' : 'border-ink-muted/60'"
+                      aria-hidden="true"
+                    >
+                      @if (form.requiresReview) {
+                        <mat-icon class="!h-4 !w-4 !text-base !leading-none">check</mat-icon>
+                      }
+                    </span>
+                    <span class="min-w-0">
+                      <span class="block text-sm font-bold">Require review</span>
+                      <span class="block text-xs text-ink-muted">
+                        Staff check it in Tasks review after it’s marked done.
+                      </span>
+                    </span>
+                  </label>
                   @if (form.content; as attached) {
                     <div class="flex flex-col gap-1.5">
                       <span [class]="labelClass">Content</span>
@@ -522,6 +563,7 @@ export class MonthlyPlanDialogComponent {
         due: toDateInput(requirement.dueAt),
         educationalContentId: requirement.educationalContentId,
         reminder: requirement.reminderDaysBefore,
+        requiresReview: requirement.requiresReview,
       })),
     });
   }

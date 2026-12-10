@@ -1,3 +1,4 @@
+import type { MonthDates } from '@mas/models';
 import { formatDate } from '@angular/common';
 import { computed, inject, LOCALE_ID } from '@angular/core';
 import {
@@ -21,6 +22,7 @@ export type DraftTask = {
   due: string;
   educationalContentId: string | null;
   reminder: number | null;
+  requiresReview: boolean;
 };
 
 export type TaskForm = {
@@ -29,6 +31,7 @@ export type TaskForm = {
   due: string;
   educationalContentId: string | null;
   reminder: number | null;
+  requiresReview: boolean;
   saveToFrequent: boolean;
   pickingContent: boolean;
   contentQuery: string;
@@ -62,6 +65,7 @@ const emptyForm: TaskForm = {
   due: '',
   educationalContentId: null,
   reminder: null,
+  requiresReview: true,
   saveToFrequent: false,
   pickingContent: false,
   contentQuery: '',
@@ -85,7 +89,9 @@ export const REMINDER_OPTIONS: { value: number | null; label: string }[] = [
 export const reminderLabel = (reminder: number | null) =>
   reminder === 1 ? 'Reminder 1 day before' : reminder === 7 ? 'Reminder 7 days before' : '';
 
-export const monthRange = (startDate: Date | string | null | undefined, month: number) => {
+export const monthRange = (startDate: Date | string | null | undefined, month: number, monthDates?: MonthDates[]) => {
+  const saved = monthDates?.[month - 1];
+  if (saved) return { min: saved.start, max: saved.end };
   if (!startDate) return null;
   const start = new Date(startDate);
   const first = new Date(start.getFullYear(), start.getMonth() + month - 1, start.getDate());
@@ -140,7 +146,7 @@ export const MonthlyPlanEditorStore = signalStore(
         canGoLater: computed(() => windowStart() + VISIBLE_TABS <= months()),
         month: computed(() => {
           const n = selected();
-          const range = n ? monthRange(review.data()?.startDate, n) : null;
+          const range = n ? monthRange(review.data()?.startDate, n, review.data()?.monthDates) : null;
           return {
             n,
             label: n ? `Month ${n}` : 'Anytime',
@@ -152,7 +158,14 @@ export const MonthlyPlanEditorStore = signalStore(
               const isStarred = frequent.savedNames().has(taskKey(task.name));
               return {
                 ...task,
-                meta: [due, task.due && reminderLabel(task.reminder), attached?.title].filter(Boolean).join(' · '),
+                meta: [
+                  due,
+                  task.due && reminderLabel(task.reminder),
+                  !task.requiresReview && 'No review',
+                  attached?.title,
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
                 isStarred,
                 isEditing: form()?.key === task.key,
                 starLabel: isStarred
@@ -216,6 +229,7 @@ export const MonthlyPlanEditorStore = signalStore(
                 ...(task.name.trim() !== was.name && { name: task.name.trim() }),
                 ...(task.due !== was.due && { dueAt: toDueAt(task.due) }),
                 ...(task.reminder !== was.reminder && { reminderDaysBefore: task.reminder }),
+                ...(task.requiresReview !== was.requiresReview && { requiresReview: task.requiresReview }),
                 ...(task.educationalContentId !== was.educationalContentId && {
                   educationalContentId: task.educationalContentId,
                 }),
@@ -232,6 +246,7 @@ export const MonthlyPlanEditorStore = signalStore(
                     dueAt: toDueAt(task.due),
                     educationalContentId: task.educationalContentId,
                     reminderDaysBefore: task.due ? task.reminder : null,
+                    requiresReview: task.requiresReview,
                   },
                 ],
           );
@@ -289,6 +304,7 @@ export const MonthlyPlanEditorStore = signalStore(
               due: task.due,
               educationalContentId: task.educationalContentId,
               reminder: task.reminder,
+              requiresReview: task.requiresReview,
             },
           });
         }
@@ -308,20 +324,34 @@ export const MonthlyPlanEditorStore = signalStore(
           patchState(store, {
             tasks: [
               ...store.tasks(),
-              { key, id: null, name, month, due: form.due, educationalContentId: form.educationalContentId, reminder },
+              {
+                key,
+                id: null,
+                name,
+                month,
+                due: form.due,
+                educationalContentId: form.educationalContentId,
+                reminder,
+                requiresReview: form.requiresReview,
+              },
             ],
             nextKey: store.nextKey() + 1,
             form: null,
           });
         } else {
           patchState(store, {
-            tasks: store
-              .tasks()
-              .map((task) =>
-                task.key === form.key
-                  ? { ...task, name, due: form.due, educationalContentId: form.educationalContentId, reminder }
-                  : task,
-              ),
+            tasks: store.tasks().map((task) =>
+              task.key === form.key
+                ? {
+                    ...task,
+                    name,
+                    due: form.due,
+                    educationalContentId: form.educationalContentId,
+                    reminder,
+                    requiresReview: form.requiresReview,
+                  }
+                : task,
+            ),
             form: null,
           });
         }
@@ -365,6 +395,7 @@ export const MonthlyPlanEditorStore = signalStore(
               due: '',
               educationalContentId: saved.educationalContentId,
               reminder: null,
+              requiresReview: true,
             },
           ],
           nextKey: store.nextKey() + 1,

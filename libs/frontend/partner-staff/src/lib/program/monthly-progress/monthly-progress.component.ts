@@ -1,5 +1,15 @@
-import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, effect, inject, Injector, input, untracked } from '@angular/core';
+import { formatCurrency, NgTemplateOutlet } from '@angular/common';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  input,
+  LOCALE_ID,
+  untracked,
+} from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
@@ -10,7 +20,8 @@ import {
   SectionPanelComponent,
   SpinnerComponent,
 } from '@mas/frontend-shared-components';
-import { MonthTaskStatus, RosterStatus, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { MonthTaskStatus, ProgramsStore, RosterStatus, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { resolveSetup, SavingsReviewState } from '@mas/models';
 import {
   AVATAR,
   AVATAR_SM,
@@ -25,6 +36,7 @@ import {
   SEGMENT_BUTTON,
 } from '../ui/staff-ui';
 import { openMonthlyPlan } from './monthly-plan-dialog.component';
+import { SAVINGS_PILLS, SavingsReviewComponent } from './savings-review.component';
 
 export const ROSTER_PILLS: Record<RosterStatus, string> = {
   review: PILLS.brand,
@@ -48,11 +60,11 @@ const CELL =
 @Component({
   selector: 'mas-monthly-progress',
   imports: [
-    CurrencyPipe,
     LoaderComponent,
     MatIcon,
     NgTemplateOutlet,
     RouterLink,
+    SavingsReviewComponent,
     SectionPanelComponent,
     SpinnerComponent,
   ],
@@ -272,6 +284,12 @@ const CELL =
                   @if (month.state === 'now') {
                     <span [class]="pills.soft">This month</span>
                   }
+                  @if (month.statementsWaiting) {
+                    <span [class]="pills.warn">
+                      {{ month.statementsWaiting }}
+                      {{ month.statementsWaiting === 1 ? 'statement' : 'statements' }} to review
+                    </span>
+                  }
                 </div>
                 <ng-container *ngTemplateOutlet="viewTools" />
               </div>
@@ -325,7 +343,7 @@ const CELL =
                   <li>
                     <button
                       type="button"
-                      class="grid w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-xl border p-2 text-left transition-colors hover:border-brand/70 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:grid-cols-[2.5rem_minmax(0,1fr)_11rem_6.5rem_auto] sm:pr-3"
+                      class="grid w-full grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-xl border p-2 text-left transition-colors hover:border-brand/70 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:grid-cols-[2.5rem_minmax(0,1fr)_10rem_7rem_auto] sm:pr-3"
                       [class]="selected ? selectedRowClass : rowClass"
                       [attr.aria-pressed]="selected"
                       (click)="select(person.id)"
@@ -352,8 +370,12 @@ const CELL =
                           {{ person.completeCount }}/{{ person.tasks.length }}
                         </span>
                       </span>
-                      <span class="hidden text-xs text-ink-muted sm:block">
-                        {{ person.documents.length }} {{ person.documents.length === 1 ? 'document' : 'documents' }}
+                      <span
+                        class="col-span-2 col-start-2 row-start-3 justify-self-start sm:col-span-1 sm:col-start-auto sm:row-start-auto"
+                        [class]="savingsPills[person.savings]"
+                        [attr.aria-label]="'Receipt: ' + savingsLabel(person)"
+                      >
+                        {{ savingsLabel(person) }}
                       </span>
                       <span
                         class="col-start-3 row-start-1 justify-self-end sm:col-start-auto sm:row-start-auto"
@@ -440,35 +462,44 @@ const CELL =
                           </span>
                         </span>
                       </button>
-                      <button
-                        type="button"
-                        class="flex min-h-10 w-full items-center justify-between gap-3 border-t border-outline/55 px-3.5 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:cursor-wait"
-                        [class]="task.isReviewed ? 'text-brand-strong' : 'text-ink-muted hover:text-ink'"
-                        [attr.aria-pressed]="task.isReviewed"
-                        [attr.aria-label]="'Reviewed: ' + task.name + ' for ' + detail.name"
-                        [disabled]="saving"
-                        (click)="toggleReview(detail.id, task)"
-                      >
-                        <span class="flex items-center gap-1.5">
-                          <mat-icon class="mas-icon-sm" aria-hidden="true">
-                            {{ task.isReviewed ? 'verified' : 'verified_user' }}
-                          </mat-icon>
-                          {{ task.isReviewed ? 'Reviewed' : 'Mark reviewed' }}
-                        </span>
-                        @if (saving) {
-                          <mas-spinner />
-                        } @else {
-                          <span
-                            class="flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded border-2"
-                            [class]="task.isReviewed ? 'border-brand bg-brand text-brand-on' : 'border-ink-muted/55'"
-                            aria-hidden="true"
-                          >
-                            @if (task.isReviewed) {
-                              <mat-icon class="!h-3.5 !w-3.5 !text-sm !leading-none">check</mat-icon>
-                            }
+                      @if (!task.needsReview) {
+                        <p
+                          class="flex min-h-10 items-center gap-1.5 border-t border-outline/55 px-3.5 text-xs font-bold text-ink-muted"
+                        >
+                          <mat-icon class="mas-icon-sm" aria-hidden="true">remove_done</mat-icon>
+                          No review needed
+                        </p>
+                      } @else {
+                        <button
+                          type="button"
+                          class="flex min-h-10 w-full items-center justify-between gap-3 border-t border-outline/55 px-3.5 text-xs font-bold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand disabled:cursor-wait"
+                          [class]="task.isReviewed ? 'text-brand-strong' : 'text-ink-muted hover:text-ink'"
+                          [attr.aria-pressed]="task.isReviewed"
+                          [attr.aria-label]="'Reviewed: ' + task.name + ' for ' + detail.name"
+                          [disabled]="saving"
+                          (click)="toggleReview(detail.id, task)"
+                        >
+                          <span class="flex items-center gap-1.5">
+                            <mat-icon class="mas-icon-sm" aria-hidden="true">
+                              {{ task.isReviewed ? 'verified' : 'verified_user' }}
+                            </mat-icon>
+                            {{ task.isReviewed ? 'Reviewed' : 'Mark reviewed' }}
                           </span>
-                        }
-                      </button>
+                          @if (saving) {
+                            <mas-spinner />
+                          } @else {
+                            <span
+                              class="flex h-[1.125rem] w-[1.125rem] items-center justify-center rounded border-2"
+                              [class]="task.isReviewed ? 'border-brand bg-brand text-brand-on' : 'border-ink-muted/55'"
+                              aria-hidden="true"
+                            >
+                              @if (task.isReviewed) {
+                                <mat-icon class="!h-3.5 !w-3.5 !text-sm !leading-none">check</mat-icon>
+                              }
+                            </span>
+                          }
+                        </button>
+                      }
                     </article>
                   } @empty {
                     <p class="rounded-xl border border-dashed border-outline p-5 text-center text-sm text-ink-muted">
@@ -485,22 +516,7 @@ const CELL =
 
                 <div class="flex flex-col gap-2.5">
                   <h3 class="text-sm font-bold">Monthly update</h3>
-                  <dl class="grid grid-cols-2 gap-2">
-                    <div class="rounded-xl border border-dashed border-brand/30 p-3">
-                      <dt class="text-xs text-ink-muted">Amount saved</dt>
-                      <dd class="mt-1 text-lg font-bold tabular-nums">
-                        {{
-                          detail.checkpoint?.savedMoney === null || detail.checkpoint?.savedMoney === undefined
-                            ? '—'
-                            : (detail.checkpoint?.savedMoney | currency)
-                        }}
-                      </dd>
-                    </div>
-                    <div class="rounded-xl border border-dashed border-brand/30 p-3">
-                      <dt class="text-xs text-ink-muted">Credit score</dt>
-                      <dd class="mt-1 text-lg font-bold tabular-nums">{{ detail.checkpoint?.creditScore ?? '—' }}</dd>
-                    </div>
-                  </dl>
+                  <mas-savings-review [entry]="detail" [tracksCredit]="tracksCredit()" />
                   @if (detail.checkpoint?.application; as notes) {
                     <p
                       class="whitespace-pre-line rounded-xl border border-outline/55 p-3 text-sm leading-6 text-ink-muted"
@@ -600,7 +616,21 @@ const CELL =
 export default class MonthlyProgressComponent {
   readonly id = input.required<string>();
   readonly store = inject(TaskReviewStore);
+  private readonly programs = inject(ProgramsStore);
+  readonly tracksCredit = computed(() => {
+    const program = this.programs.program();
+    return resolveSetup(program?.id === this.id() ? program.setup : null).creditScore;
+  });
   readonly rosterPills = ROSTER_PILLS;
+  readonly savingsPills = SAVINGS_PILLS;
+  private readonly locale = inject(LOCALE_ID);
+
+  savingsLabel(person: { savings: SavingsReviewState; checkpoint: { savedMoney: number | null } | null }): string {
+    if (person.savings === 'confirmed') {
+      return formatCurrency(person.checkpoint?.savedMoney ?? 0, this.locale, '$', 'USD', '1.2-2');
+    }
+    return { waiting: 'To review', rejected: 'Not accepted', none: 'No receipt' }[person.savings];
+  }
   readonly pills = PILLS;
   readonly statusLabel = taskStatusLabel;
   readonly segmentClass = SEGMENT;
@@ -633,7 +663,6 @@ export default class MonthlyProgressComponent {
     });
   });
 
-
   select(userId: string): void {
     this.store.select(userId);
     this.revealDetail();
@@ -659,7 +688,7 @@ export default class MonthlyProgressComponent {
 
   reviewAll(userId: string, tasks: MonthTaskStatus[]): void {
     for (const task of tasks) {
-      if (task.isReviewed) continue;
+      if (task.isReviewed || !task.needsReview) continue;
       this.store.verify({
         userId,
         requirementId: task.requirementId,

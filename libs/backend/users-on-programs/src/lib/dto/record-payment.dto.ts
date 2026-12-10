@@ -21,4 +21,13 @@ export class RecordPaymentDto {
   @IsString()
   @MaxLength(500)
   note?: string;
+
+  @IsOptional()
+  @Matches(/^(final|credit-bonus|month-\d{1,2})$/)
+  stage?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  name?: string;
 }

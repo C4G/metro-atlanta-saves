@@ -1,22 +1,34 @@
 import { CheckpointsService } from '@mas/backend-checkpoints';
+import { MailService } from '@mas/backend-mail';
 import { RequirementRemindersService } from '@mas/backend-requirements';
 import { PrismaService } from '@mas/backend-prisma';
 import { formatCurrency, imageAbsPath, imageRelPath } from '@mas/backend-shared';
-import { UserFull, UsersOnProgramsWithName } from '@mas/models';
+import {
+  DEFAULT_SESSION_TIME_ZONE,
+  FINAL_STAGE,
+  monthDatesFor,
+  payoutStages,
+  resolveSetup,
+  UserFull,
+  UsersOnProgramsWithName,
+  zonedDateInput,
+} from '@mas/models';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   StreamableFile,
   UnauthorizedException,
 } from '@nestjs/common';
-import { createReadStream } from 'node:fs';
-import { Prisma } from '@mas/prisma-client';
+import { createReadStream, unlink } from 'node:fs';
+import { Prisma, UsersOnPrograms } from '@mas/prisma-client';
 import * as ExcelJS from 'exceljs';
 import { CreateUsersOnProgramsDto } from './dto/create-users-on-programs.dto';
 import { UpdateUsersOnProgramsDto } from './dto/update-users-on-programs.dto';
 import { VerifyRequirementDto } from './dto/verify-requirement.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
+import { UpdatePaymentDto } from './dto/update-payment.dto';
 
 const COMPLETION_SELECT = {
   requirementId: true,
@@ -25,6 +37,74 @@ const COMPLETION_SELECT = {
   verifiedAt: true,
   verifiedBy: { select: { id: true, firstName: true, lastName: true } },
 } as const;
+
+const PROOF_SELECT = { select: { id: true, name: true, type: true }, orderBy: { createdAt: 'asc' } } as const;
+
+export const MAX_PAYMENT_PROOFS = 10;
+
+type EnrollmentDetails = Omit<
+  Prisma.UsersOnProgramsUncheckedCreateInput,
+  'userId' | 'programId' | 'createdAt' | 'updatedAt' | 'requirementReminders'
+>;
+
+const isJsonObject = (value: Prisma.JsonValue | undefined): value is Prisma.JsonObject =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const keptText = (value: Prisma.JsonValue | undefined) => (typeof value === 'string' ? value : undefined);
+const keptFlag = (value: Prisma.JsonValue | undefined) => (typeof value === 'boolean' ? value : undefined);
+const keptNumber = (value: Prisma.JsonValue | undefined) => (typeof value === 'number' ? value : undefined);
+
+const savedEnrollmentDetails = (row: UsersOnPrograms): Prisma.InputJsonObject => ({
+  married: row.married,
+  educationStatus: row.educationStatus,
+  militaryStatus: row.militaryStatus,
+  placeOfEmployment: row.placeOfEmployment,
+  jobTitle: row.jobTitle,
+  annualIncome: row.annualIncome,
+  monthsEmployed: row.monthsEmployed,
+  address: row.address,
+  start: row.start?.toISOString() ?? null,
+  end: row.end?.toISOString() ?? null,
+  birthdate: row.birthdate?.toISOString() ?? null,
+  phone: row.phone,
+  gender: row.gender,
+  race: row.race,
+  creditScoreIncentive: row.creditScoreIncentive,
+  totalAmountPaidOut: row.totalAmountPaidOut,
+  paidDate: row.paidDate?.toISOString() ?? null,
+  graduated: row.graduated,
+  inactive: row.inactive,
+});
+
+const enrollmentDetails = (
+  requested: Omit<CreateUsersOnProgramsDto, 'userId' | 'programId' | 'requirementStatus'>,
+  saved: Prisma.JsonValue | undefined,
+): EnrollmentDetails => {
+  const kept = isJsonObject(saved) ? saved : {};
+  return {
+    married: requested.married ?? keptFlag(kept['married']),
+    educationStatus: requested.educationStatus ?? keptText(kept['educationStatus']),
+    militaryStatus: requested.militaryStatus ?? keptFlag(kept['militaryStatus']),
+    placeOfEmployment: requested.placeOfEmployment ?? keptText(kept['placeOfEmployment']),
+    jobTitle: keptText(kept['jobTitle']),
+    annualIncome: requested.annualIncome ?? keptNumber(kept['annualIncome']),
+    monthsEmployed: requested.monthsEmployed ?? keptNumber(kept['monthsEmployed']),
+    address: requested.address ?? keptText(kept['address']),
+    start: requested.start ?? keptText(kept['start']),
+    end: requested.end ?? keptText(kept['end']),
+    birthdate: requested.birthdate ?? keptText(kept['birthdate']),
+    phone: requested.phone ?? keptText(kept['phone']),
+    gender: requested.gender ?? keptText(kept['gender']),
+    race: requested.race ?? keptText(kept['race']),
+    creditScoreIncentive: requested.creditScoreIncentive ?? keptFlag(kept['creditScoreIncentive']),
+    totalAmountPaidOut: requested.totalAmountPaidOut ?? keptNumber(kept['totalAmountPaidOut']),
+    paidDate: requested.paidDate ?? keptText(kept['paidDate']),
+    graduated: requested.graduated ?? keptFlag(kept['graduated']),
+    inactive: requested.inactive ?? keptFlag(kept['inactive']),
+  };
+};
+
+const proofRows = (files: Express.Multer.File[]) =>
+  files.map((file) => ({ name: file.originalname, type: file.mimetype, path: imageRelPath(file.path) }));
 
 const PAYMENT_SELECT = {
   id: true,
@@ -35,8 +115,23 @@ const PAYMENT_SELECT = {
   checkNumber: true,
   paidBy: true,
   note: true,
-  proofName: true,
-  proofType: true,
+  proofs: PROOF_SELECT,
+  notifiedAt: true,
+  proofViewedAt: true,
+  stage: true,
+  name: true,
+  recordedBy: { select: { id: true, firstName: true, lastName: true } },
+} as const;
+
+const MY_PAYMENT_SELECT = {
+  id: true,
+  amount: true,
+  paidAt: true,
+  checkNumber: true,
+  paidBy: true,
+  proofs: PROOF_SELECT,
+  stage: true,
+  name: true,
 } as const;
 
 const monthNumber = (name: string) => Number(/^month\s+(\d+)$/i.exec(name.trim())?.[1] ?? 0);
@@ -70,7 +165,7 @@ export class UsersOnProgramsService {
     const [program, requirements, enrollments] = await Promise.all([
       this.prisma.program.findUnique({
         where: { id: programId },
-        select: { startDate: true, checkpointNames: { select: { name: true } } },
+        select: { startDate: true, monthDates: true, checkpointNames: { select: { name: true } } },
       }),
       this.prisma.requirement.findMany({
         where: { programId },
@@ -81,30 +176,41 @@ export class UsersOnProgramsService {
           month: true,
           educationalContentId: true,
           reminderDaysBefore: true,
+          requiresReview: true,
         },
         orderBy: [{ dueAt: { sort: 'asc', nulls: 'last' } }, { name: 'asc' }],
       }),
       this.prisma.usersOnPrograms.findMany({
         where: { programId },
         select: {
-          user: { select: { id: true, firstName: true, lastName: true, email: true } },
-          requirementCompletions: {
-            select: COMPLETION_SELECT,
-          },
-          checkpoints: {
+          user: {
             select: {
               id: true,
-              name: true,
-              savedMoney: true,
-              creditScore: true,
-              application: true,
-              updatedAt: true,
-              images: {
-                select: { id: true, name: true, type: true, imageVerified: true, createdAt: true },
-                orderBy: { createdAt: 'asc' },
+              firstName: true,
+              lastName: true,
+              email: true,
+              requirementCompletions: { where: { programId }, select: COMPLETION_SELECT },
+              checkpoints: {
+                where: { programId },
+                select: {
+                  id: true,
+                  name: true,
+                  savedMoney: true,
+                  reportedSavedMoney: true,
+                  savingsConfirmedAt: true,
+                  savingsRejectedAt: true,
+                  savingsConfirmedBy: { select: { firstName: true, lastName: true } },
+                  creditScore: true,
+                  application: true,
+                  updatedAt: true,
+                  images: {
+                    select: { id: true, name: true, type: true, imageVerified: true, createdAt: true },
+                    orderBy: { createdAt: 'asc' },
+                  },
+                },
+                orderBy: { updatedAt: 'desc' },
               },
             },
-            orderBy: { updatedAt: 'desc' },
           },
         },
         orderBy: { user: { lastName: 'asc' } },
@@ -116,9 +222,14 @@ export class UsersOnProgramsService {
       .sort((a, b) => a.number - b.number);
     return {
       startDate: program?.startDate ?? null,
+      monthDates: monthDatesFor(
+        program?.startDate ? zonedDateInput(program.startDate, DEFAULT_SESSION_TIME_ZONE) : null,
+        months.length ? months[months.length - 1].number : 0,
+        program?.monthDates,
+      ),
       months,
       requirements,
-      participants: enrollments.map(({ user, requirementCompletions, checkpoints }) => ({
+      participants: enrollments.map(({ user: { requirementCompletions, checkpoints, ...user } }) => ({
         ...user,
         requirementStatus: requirementCompletions.map(({ requirementId }) => requirementId),
         completions: requirementCompletions,
@@ -198,7 +309,7 @@ export class UsersOnProgramsService {
     return this.prisma.participantPayment.findMany({
       where: { programId },
       select: PAYMENT_SELECT,
-      orderBy: { paidAt: 'desc' },
+      orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
     });
   }
 
@@ -207,13 +318,18 @@ export class UsersOnProgramsService {
     userId: string,
     staffId: string,
     body: RecordPaymentDto,
-    proof: Express.Multer.File,
+    proofs: Express.Multer.File[],
   ) {
     const enrollment = await this.prisma.usersOnPrograms.findUnique({
       where: { userId_programId: { userId, programId } },
       select: { totalAmountPaidOut: true, paidDate: true },
     });
     if (!enrollment) throw new BadRequestException(['This participant is not in the program.']);
+    const stage = body.stage ?? FINAL_STAGE;
+    const program = await this.prisma.program.findUnique({ where: { id: programId }, select: { setup: true } });
+    if (!payoutStages(resolveSetup(program?.setup)).some(({ key }) => key === stage)) {
+      throw new BadRequestException(['This program does not have that payout.']);
+    }
     const paidAt = new Date(body.paidAt);
     const amount = Number(body.amount);
     const [payment] = await this.prisma.$transaction([
@@ -226,10 +342,10 @@ export class UsersOnProgramsService {
           checkNumber: body.checkNumber?.trim() || null,
           paidBy: body.paidBy?.trim() || null,
           note: body.note?.trim() || null,
-          proofName: proof.originalname,
-          proofType: proof.mimetype,
-          proofPath: imageRelPath(proof.path),
+          proofs: { create: proofRows(proofs) },
           recordedById: staffId,
+          stage,
+          name: body.name?.trim() || null,
         },
         select: PAYMENT_SELECT,
       }),
@@ -242,19 +358,152 @@ export class UsersOnProgramsService {
         },
       }),
     ]);
+    return this.notifyParticipant(payment);
+  }
+
+  async updatePayment(programId: string, paymentId: string, body: UpdatePaymentDto) {
+    const current = await this.findPayment(programId, paymentId);
+    const amount = body.amount === undefined ? current.amount : Number(body.amount);
+    const paidAt = body.paidAt === undefined ? current.paidAt : new Date(body.paidAt);
+    const text = (value: string | undefined) => (value === undefined ? undefined : value.trim() || null);
+    const [payment] = await this.prisma.$transaction([
+      this.prisma.participantPayment.update({
+        where: { id: paymentId },
+        data: {
+          amount,
+          paidAt,
+          checkNumber: text(body.checkNumber),
+          paidBy: text(body.paidBy),
+          note: text(body.note),
+          name: text(body.name),
+        },
+        select: PAYMENT_SELECT,
+      }),
+      this.prisma.usersOnPrograms.update({
+        where: { userId_programId: { userId: current.userId, programId } },
+        data: {
+          totalAmountPaidOut: { increment: amount - current.amount },
+          paidDate: paidAt,
+          updatedAt: new Date(),
+        },
+      }),
+    ]);
     return payment;
   }
 
-  async getPaymentProof(programId: string, paymentId: string) {
+  async addPaymentProofs(programId: string, paymentId: string, files: Express.Multer.File[]) {
+    await this.findPayment(programId, paymentId);
+    const count = await this.prisma.paymentProof.count({ where: { paymentId } });
+    if (count + files.length > MAX_PAYMENT_PROOFS) {
+      throw new BadRequestException([`A payment can have up to ${MAX_PAYMENT_PROOFS} proof files.`]);
+    }
+    return this.prisma.participantPayment.update({
+      where: { id: paymentId },
+      data: { proofs: { create: proofRows(files) }, proofViewedAt: null },
+      select: PAYMENT_SELECT,
+    });
+  }
+
+  async removePaymentProof(programId: string, paymentId: string, proofId: string) {
+    await this.findPayment(programId, paymentId);
+    const proofs = await this.prisma.paymentProof.findMany({ where: { paymentId }, select: { id: true, path: true } });
+    const proof = proofs.find(({ id }) => id === proofId);
+    if (!proof) throw new BadRequestException(['This proof no longer exists.']);
+    if (proofs.length === 1) throw new BadRequestException(['Keep at least one proof of payment.']);
+    await this.prisma.paymentProof.delete({ where: { id: proofId } });
+    unlink(imageAbsPath(proof.path), () => undefined);
+    return this.prisma.participantPayment.findUniqueOrThrow({ where: { id: paymentId }, select: PAYMENT_SELECT });
+  }
+
+  async getMyPayout(programId: string, userId: string) {
+    const enrollment = await this.prisma.usersOnPrograms.findUnique({
+      where: { userId_programId: { userId, programId } },
+      select: { program: { select: { savingsGoal: true, setup: true } } },
+    });
+    if (!enrollment) throw new UnauthorizedException(['You are not in this program.']);
+    const payments = await this.prisma.participantPayment.findMany({
+      where: { programId, userId },
+      select: MY_PAYMENT_SELECT,
+      orderBy: [{ paidAt: 'desc' }, { createdAt: 'desc' }],
+    });
+    return {
+      savingsGoal: enrollment.program.savingsGoal,
+      setup: resolveSetup(enrollment.program.setup),
+      payment: payments.find(({ stage }) => stage === FINAL_STAGE) ?? null,
+      payments,
+    };
+  }
+
+  async getMyPayoutProof(programId: string, userId: string, proofId: string) {
+    const proof = await this.prisma.paymentProof.findFirst({
+      where: { id: proofId, payment: { programId, userId } },
+      select: { name: true, type: true, path: true, payment: { select: { id: true, proofViewedAt: true } } },
+    });
+    if (!proof) throw new BadRequestException(['This proof of payment does not exist.']);
+    if (!proof.payment.proofViewedAt) {
+      await this.prisma.participantPayment.update({
+        where: { id: proof.payment.id },
+        data: { proofViewedAt: new Date() },
+      });
+    }
+    return this.proofFile(proof);
+  }
+
+  async getPaymentProof(programId: string, paymentId: string, proofId: string) {
+    const proof = await this.prisma.paymentProof.findFirst({
+      where: { id: proofId, paymentId, payment: { programId } },
+      select: { name: true, type: true, path: true },
+    });
+    if (!proof) throw new BadRequestException(['This proof of payment does not exist.']);
+    return this.proofFile(proof);
+  }
+
+  private proofFile({ name, type, path }: { name: string; type: string; path: string }) {
+    return new StreamableFile(createReadStream(imageAbsPath(path)), {
+      type,
+      disposition: `inline; filename="${name.replace(/"/g, '')}"`,
+    });
+  }
+
+  private async findPayment(programId: string, paymentId: string) {
     const payment = await this.prisma.participantPayment.findFirst({
       where: { id: paymentId, programId },
-      select: { proofName: true, proofType: true, proofPath: true },
+      select: { userId: true, amount: true, paidAt: true },
     });
     if (!payment) throw new BadRequestException(['This payment does not exist.']);
-    return new StreamableFile(createReadStream(imageAbsPath(payment.proofPath)), {
-      type: payment.proofType,
-      disposition: `inline; filename="${payment.proofName}"`,
+    return payment;
+  }
+
+  private async notifyParticipant<T extends { id: string }>(payment: T) {
+    const details = await this.prisma.participantPayment.findUnique({
+      where: { id: payment.id },
+      select: {
+        amount: true,
+        paidAt: true,
+        programId: true,
+        user: { select: { email: true, firstName: true } },
+        program: { select: { name: true } },
+      },
     });
+    if (!details) return payment;
+    try {
+      await this.mailService.sendPaymentRecorded({
+        email: details.user.email,
+        firstName: details.user.firstName,
+        programName: details.program.name,
+        amount: details.amount,
+        paidAt: details.paidAt,
+        programId: details.programId,
+      });
+      return await this.prisma.participantPayment.update({
+        where: { id: payment.id },
+        data: { notifiedAt: new Date() },
+        select: PAYMENT_SELECT,
+      });
+    } catch (error) {
+      this.logger.warn(`Payment ${payment.id} was saved, but the participant email could not be sent.`, error);
+      return payment;
+    }
   }
 
   private async assertParticipantTask(programId: string, userId: string, requirementId: string) {
@@ -274,10 +523,13 @@ export class UsersOnProgramsService {
     await this.prisma.requirementCompletion.deleteMany({ where: { userId, programId, requirementId } });
   }
 
+  private readonly logger = new Logger(UsersOnProgramsService.name);
+
   constructor(
     private prisma: PrismaService,
     private checkpointsService: CheckpointsService,
     private requirementRemindersService: RequirementRemindersService,
+    private mailService: MailService,
   ) {}
 
   private async validateRequirements(programId: string, requirementIds: string[]) {
@@ -309,11 +561,12 @@ export class UsersOnProgramsService {
             },
           },
         },
-        requirementCompletions: {
-          select: { requirementId: true },
-        },
       },
       orderBy: { user: { firstName: 'asc' } },
+    });
+    const listCompletions = await this.prisma.requirementCompletion.findMany({
+      where: { programId, userId: { in: usersOnPrograms.map(({ userId }) => userId) } },
+      select: { userId: true, requirementId: true },
     });
     const usersTotalSavedMap = await this.checkpointsService.getTotalAmountSaved(
       programId,
@@ -321,9 +574,11 @@ export class UsersOnProgramsService {
     );
 
     const retUsersOnPrograms: UsersOnProgramsWithName[] = usersOnPrograms.map((data) => {
-      const { user, requirementCompletions, ...rest } = data;
+      const { user, ...rest } = data;
       const completedRequirementIds = [
-        ...new Set([...requirementCompletions.map(({ requirementId }) => requirementId)]),
+        ...new Set(
+          listCompletions.filter(({ userId }) => userId === data.userId).map(({ requirementId }) => requirementId),
+        ),
       ];
 
       return {
@@ -360,21 +615,26 @@ export class UsersOnProgramsService {
             },
           },
         },
-        requirementCompletions: {
-          select: { requirementId: true, completedAt: true },
-        },
-        checkpoints: {
-          include: { checkpointName: true, images: true },
-          orderBy: [{ checkpointName: { sequence: 'asc' } }],
-        },
       },
     });
-    return enrollment
-      ? {
-          ...enrollment,
-          requirementStatus: enrollment.requirementCompletions.map(({ requirementId }) => requirementId),
-        }
-      : null;
+    if (!enrollment) return null;
+    const [requirementCompletions, checkpoints] = await Promise.all([
+      this.prisma.requirementCompletion.findMany({
+        where: { programId, userId },
+        select: { requirementId: true, completedAt: true },
+      }),
+      this.prisma.checkpoint.findMany({
+        where: { programId, userId },
+        include: { checkpointName: true, images: true },
+        orderBy: [{ checkpointName: { sequence: 'asc' } }],
+      }),
+    ]);
+    return {
+      ...enrollment,
+      requirementCompletions,
+      checkpoints,
+      requirementStatus: requirementCompletions.map(({ requirementId }) => requirementId),
+    };
   }
 
   async getParticipantRequirements(userId: string, access: RequirementCalendarAccess = {}) {
@@ -387,12 +647,17 @@ export class UsersOnProgramsService {
       where: { userId },
       select: {
         program: { select: { id: true, name: true, Requirement: requirementSelect } },
-        requirementCompletions: { select: { requirementId: true } },
       },
     });
+    const userCompletions = await this.prisma.requirementCompletion.findMany({
+      where: { userId, programId: { in: enrollments.map(({ program }) => program.id) } },
+      select: { programId: true, requirementId: true },
+    });
 
-    const enrolledRequirements = enrollments.flatMap(({ program, requirementCompletions }) => {
-      const completedIds = new Set(requirementCompletions.map(({ requirementId }) => requirementId));
+    const enrolledRequirements = enrollments.flatMap(({ program }) => {
+      const completedIds = new Set(
+        userCompletions.filter(({ programId }) => programId === program.id).map(({ requirementId }) => requirementId),
+      );
 
       return program.Requirement.map((requirement) => ({
         id: requirement.id,
@@ -546,12 +811,13 @@ export class UsersOnProgramsService {
       ]);
     }
     try {
+      const key = { userId_programId: { userId: membershipData.userId, programId: membershipData.programId } };
+      const former = await this.prisma.formerParticipant.findUnique({ where: key });
       const createdUserOnProgram = await this.prisma.usersOnPrograms.create({
         data: {
-          ...membershipData,
-          requirementCompletions: {
-            create: [...new Set(requirementStatus)].map((requirementId) => ({ requirementId })),
-          },
+          ...enrollmentDetails(membershipData, former?.details),
+          userId: membershipData.userId,
+          programId: membershipData.programId,
         },
         include: {
           user: {
@@ -559,6 +825,7 @@ export class UsersOnProgramsService {
           },
         },
       });
+      if (former) await this.prisma.formerParticipant.delete({ where: key });
       const { user, ...rest } = createdUserOnProgram;
       const checkpointNames = await this.prisma.checkpointName.findMany({
         select: {
@@ -568,14 +835,30 @@ export class UsersOnProgramsService {
           Program: { some: { id: createUsersOnProgramsDto.programId } },
         },
       });
-      const data = checkpointNames.map(({ name }) => ({
-        userId: createUsersOnProgramsDto.userId,
-        programId: createUsersOnProgramsDto.programId,
-        name,
-      }));
-      await this.prisma.checkpoint.createMany({
-        data,
+      const { userId: newUserId, programId: newProgramId } = createUsersOnProgramsDto;
+      await this.prisma.requirementCompletion.createMany({
+        data: [...new Set(requirementStatus)].map((requirementId) => ({
+          userId: newUserId,
+          programId: newProgramId,
+          requirementId,
+        })),
+        skipDuplicates: true,
       });
+      const kept = await this.prisma.checkpoint.findMany({
+        where: { userId: newUserId, programId: newProgramId },
+        select: { name: true },
+      });
+      const keptNames = new Set(kept.map(({ name }) => name));
+      await this.prisma.checkpoint.createMany({
+        data: checkpointNames
+          .filter(({ name }) => !keptNames.has(name))
+          .map(({ name }) => ({ userId: newUserId, programId: newProgramId, name })),
+      });
+      const restored = await this.prisma.requirementCompletion.findMany({
+        where: { userId: newUserId, programId: newProgramId },
+        select: { requirementId: true },
+      });
+      const completedIds = [...new Set(restored.map(({ requirementId }) => requirementId))];
       await this.requirementRemindersService.reconcileUserProgram(
         createUsersOnProgramsDto.programId,
         createUsersOnProgramsDto.userId,
@@ -583,8 +866,8 @@ export class UsersOnProgramsService {
       return {
         ...rest,
         ...user,
-        completedRequirementIds: [...new Set(requirementStatus)],
-        requirementStatus: [...new Set(requirementStatus)],
+        completedRequirementIds: completedIds,
+        requirementStatus: completedIds,
       };
     } catch (error: any) {
       throw new BadRequestException([error?.message || 'Failed to add user to program']);
@@ -609,33 +892,30 @@ export class UsersOnProgramsService {
     try {
       const updatedUserOnProgram = await this.prisma.usersOnPrograms.update({
         where: { userId_programId: { userId, programId } },
-        data: {
-          ...membershipData,
-          ...(requirementStatus
-            ? {
-                requirementCompletions: {
-                  deleteMany: { requirementId: { notIn: requirementStatus } },
-                  upsert: [...new Set(requirementStatus)].map((requirementId) => ({
-                    where: { userId_programId_requirementId: { userId, programId, requirementId } },
-                    create: { requirementId },
-                    update: {},
-                  })),
-                },
-              }
-            : {}),
-          updatedAt: new Date(),
-        },
+        data: { ...membershipData, updatedAt: new Date() },
         include: {
           user: {
             select: { firstName: true, lastName: true },
           },
-          requirementCompletions: {
-            select: { requirementId: true },
-          },
         },
       });
+      if (requirementStatus) {
+        await this.prisma.$transaction([
+          this.prisma.requirementCompletion.deleteMany({
+            where: { userId, programId, requirementId: { notIn: requirementStatus } },
+          }),
+          this.prisma.requirementCompletion.createMany({
+            data: [...new Set(requirementStatus)].map((requirementId) => ({ userId, programId, requirementId })),
+            skipDuplicates: true,
+          }),
+        ]);
+      }
+      const requirementCompletions = await this.prisma.requirementCompletion.findMany({
+        where: { userId, programId },
+        select: { requirementId: true },
+      });
       const userTotalSavedMap = await this.checkpointsService.getTotalAmountSaved(programId, [userId]);
-      const { user, requirementCompletions, ...rest } = updatedUserOnProgram;
+      const { user, ...rest } = updatedUserOnProgram;
 
       return {
         ...rest,
@@ -664,14 +944,22 @@ export class UsersOnProgramsService {
         throw new BadRequestException([`User ${userId} on program ${programId} not found`]);
       }
 
-      const deletedUserOnProgram = await this.prisma.usersOnPrograms.delete({
-        where: { userId_programId: { userId, programId } },
-        include: {
-          user: {
-            select: { firstName: true, lastName: true },
+      const details = savedEnrollmentDetails(existingUserOnProgram);
+      const [, deletedUserOnProgram] = await this.prisma.$transaction([
+        this.prisma.formerParticipant.upsert({
+          where: { userId_programId: { userId, programId } },
+          create: { userId, programId, details },
+          update: { details, removedAt: new Date() },
+        }),
+        this.prisma.usersOnPrograms.delete({
+          where: { userId_programId: { userId, programId } },
+          include: {
+            user: {
+              select: { firstName: true, lastName: true },
+            },
           },
-        },
-      });
+        }),
+      ]);
       const { user, ...rest } = deletedUserOnProgram;
 
       return { ...rest, ...user };
@@ -680,9 +968,7 @@ export class UsersOnProgramsService {
       const messageHasRestrict = typeof error?.message === 'string' && error.message.includes('violates RESTRICT');
 
       if (isFkViolation || messageHasRestrict) {
-        throw new BadRequestException([
-          'Cannot delete user from program as user still has assigned checkpoints. Please remove assigned checkpoints first.',
-        ]);
+        throw new BadRequestException(['We could not remove this person from the program. Please try again.']);
       } else {
         throw new BadRequestException([error?.message || 'Failed to delete user from program']);
       }

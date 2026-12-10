@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { MonthTaskStatus, TaskReviewStore } from '@mas/frontend-shared-data-access';
+import { MonthTaskStatus, ProgramsStore, TaskReviewStore } from '@mas/frontend-shared-data-access';
 import { TaskReviewData } from '@mas/models';
 import MonthlyProgressComponent, { taskStatusLabel } from './monthly-progress.component';
 
@@ -29,9 +29,33 @@ describe('MonthlyProgressComponent', () => {
     startDate: start.toISOString(),
     months: Array.from({ length: 6 }, (_, index) => ({ name: `Month ${index + 1}`, number: index + 1 })),
     requirements: [
-      { id: 'orientation', name: 'Orientation', dueAt: null, month: 1, educationalContentId: null },
-      { id: 'review', name: 'Credit report review', dueAt: null, month: 4, educationalContentId: null },
-      { id: 'receipts', name: 'Upload deposit receipts', dueAt: null, month: 4, educationalContentId: null },
+      {
+        id: 'orientation',
+        name: 'Orientation',
+        dueAt: null,
+        month: 1,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'review',
+        name: 'Credit report review',
+        dueAt: null,
+        month: 4,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'receipts',
+        name: 'Upload deposit receipts',
+        dueAt: null,
+        month: 4,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
     ],
     participants: [
       person('brianna', 'Brianna', 'Lee', ['orientation', 'review']),
@@ -39,7 +63,7 @@ describe('MonthlyProgressComponent', () => {
       person('dana', 'Dana', 'Whitfield', []),
     ],
   };
-  const setup = () => {
+  const setup = (review: TaskReviewData = data) => {
     TestBed.configureTestingModule({
       imports: [MonthlyProgressComponent],
       providers: [TaskReviewStore, provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -49,7 +73,7 @@ describe('MonthlyProgressComponent', () => {
     TestBed.inject(TaskReviewStore).load('program-1');
     fixture.detectChanges();
     const http = TestBed.inject(HttpTestingController);
-    http.expectOne('/api/users-on-programs/program/program-1/task-review').flush(data);
+    http.expectOne('/api/users-on-programs/program/program-1/task-review').flush(review);
     fixture.detectChanges();
     const element: HTMLElement = fixture.nativeElement;
     const button = (name: string) =>
@@ -79,6 +103,16 @@ describe('MonthlyProgressComponent', () => {
     expect(roster()[0]).toContain('1 to review');
     expect(element.querySelector('#selected-month-heading')?.textContent).toContain('Brianna Lee');
     expect(element.textContent).not.toContain('All set');
+  });
+
+  it('shows the credit score only when the program tracks it', () => {
+    const { fixture, http, element } = setup();
+    const monthlyUpdate = () => element.querySelector('#participant-month')?.textContent ?? element.textContent ?? '';
+    expect(monthlyUpdate()).toContain('Credit score');
+    TestBed.inject(ProgramsStore).getProgram('program-1');
+    http.expectOne('/api/programs/program-1').flush({ id: 'program-1', setup: { creditScore: false } });
+    fixture.detectChanges();
+    expect(monthlyUpdate()).not.toContain('Credit score');
   });
 
   it('filters the roster and moves between months', () => {
@@ -116,6 +150,19 @@ describe('MonthlyProgressComponent', () => {
     button('Next participant to review')?.click();
     fixture.detectChanges();
     expect(element.querySelector('#selected-month-heading')?.textContent).toContain('Carlos Mendez');
+  });
+
+  it('shows tasks that skip review without a review control', () => {
+    const { element, button, roster } = setup({
+      ...data,
+      requirements: data.requirements.map((requirement) => ({ ...requirement, requiresReview: false })),
+    });
+    const detail = element.querySelector('[aria-labelledby="selected-month-heading"]');
+
+    expect(detail?.textContent).toContain('No review needed');
+    expect(button('Reviewed: Credit report review for Brianna Lee')).toBeUndefined();
+    expect(button('Mark all reviewed')?.disabled).toBe(true);
+    expect(roster()[0]).not.toContain('to review');
   });
 
   it('lets staff tick off a task the participant has not finished', () => {
@@ -162,6 +209,7 @@ describe('taskStatusLabel', () => {
     completion: null,
     isComplete: false,
     isReviewed: false,
+    needsReview: true,
     isLegacy: false,
     isStaffCompleted: false,
     ...overrides,

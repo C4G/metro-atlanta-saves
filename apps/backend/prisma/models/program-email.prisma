@@ -1,0 +1,27 @@
+model ProgramEmail {
+  id         String                  @id @default(uuid())
+  createdAt  DateTime                @default(now())
+  program    Program                 @relation(fields: [programId], references: [id], onDelete: Cascade)
+  programId  String
+  sender     User?                   @relation("EmailSender", fields: [senderId], references: [id], onDelete: SetNull)
+  senderId   String?
+  subject    String
+  body       String
+  groupLabel String
+  sentCount  Int                     @default(0)
+  recipients ProgramEmailRecipient[]
+
+  @@index([programId, createdAt])
+  @@map("program_emails")
+}
+
+model ProgramEmailRecipient {
+  email   ProgramEmail @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  emailId String
+  user    User         @relation("EmailRecipient", fields: [userId], references: [id], onDelete: Cascade)
+  userId  String
+
+  @@id([emailId, userId])
+  @@index([userId])
+  @@map("program_email_recipients")
+}

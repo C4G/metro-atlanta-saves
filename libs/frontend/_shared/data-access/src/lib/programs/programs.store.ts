@@ -8,9 +8,36 @@ import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
 import { rxMethod } from '@ngrx/signals/rxjs-interop';
 import type { CheckpointName, Enrollment, Program } from '@mas/prisma-client/browser';
+import { MonthDates, ProgramSetup } from '@mas/models';
+import {
+  EMPTY_PROGRAM_FILTERS,
+  matchesProgramFilters,
+  programFilterChips,
+  programFilterCount,
+  ProgramFilterKey,
+  ProgramFilterOptions,
+  programFilterOptions,
+  ProgramFilters,
+  withProgramFilter,
+} from './program-filters';
 import { debounceTime, distinctUntilChanged, exhaustMap, pipe, switchMap } from 'rxjs';
 
-type AddProgram = Omit<Program, 'id' | 'createdAt' | 'updatedAt'>;
+export type NewProgram = {
+  partnerId: string;
+  name: string;
+  description: string;
+  startDate: Date | null;
+  months: number;
+  workshops: string[];
+  setup: ProgramSetup;
+  templateId: string | null;
+  monthDates: MonthDates[] | null;
+};
+
+export type ProgramDetailsPatch = Omit<Partial<Program>, 'monthDates'> & {
+  months?: number;
+  monthDates?: MonthDates[] | null;
+};
 
 export type ProgramCardStatus = 'active' | 'archived' | 'open' | 'closed';
 
@@ -29,8 +56,11 @@ export const PROGRAM_STATUS_LABELS: Record<ProgramCardStatus, string> = {
   closed: 'Closed',
 };
 
-export const joinedProgramStatus = (program: Pick<Program, 'endDate'>, now: Date): ProgramCardStatus =>
-  program.endDate && new Date(program.endDate) < now ? 'archived' : 'active';
+export const programEnded = (program: Pick<Program, 'endDate' | 'inactiveAt'>, now: Date): boolean =>
+  !!program.inactiveAt || (!!program.endDate && new Date(program.endDate) < now);
+
+export const joinedProgramStatus = (program: Pick<Program, 'endDate' | 'inactiveAt'>, now: Date): ProgramCardStatus =>
+  programEnded(program, now) ? 'archived' : 'active';
 
 export const upcomingProgramStatus = (program: Pick<Program, 'startDate'>, now: Date): ProgramCardStatus =>
   program.startDate && new Date(program.startDate) <= now ? 'closed' : 'open';
@@ -52,32 +82,36 @@ export type DirectoryGroup = {
   query: string;
   total: number;
   cards: DirectoryCard[];
+  filters: ProgramFilters;
+  filterCount: number;
+  filterChips: { key: ProgramFilterKey; label: string }[];
+  filterOptions: ProgramFilterOptions;
 };
 
 export const DIRECTORY_SECTIONS: { key: DirectorySection; title: string; label: string; emptyText: string }[] = [
   { key: 'active', title: 'Active programs', label: 'Active', emptyText: 'No active programs right now.' },
   { key: 'upcoming', title: 'Upcoming programs', label: 'Upcoming', emptyText: 'No upcoming programs.' },
   { key: 'inactive', title: 'Inactive programs', label: 'Archived', emptyText: 'No inactive programs.' },
-  { key: 'template', title: 'Templates', label: 'Template', emptyText: 'No templates yet.' },
 ];
 
 export const directorySectionFor = (
-  program: Pick<Program, 'isTemplate' | 'startDate' | 'endDate'>,
+  program: Pick<Program, 'isTemplate' | 'startDate' | 'endDate' | 'inactiveAt'>,
   now: Date,
 ): DirectorySection => {
   if (program.isTemplate) return 'template';
-  if (program.endDate && new Date(program.endDate) < now) return 'inactive';
+  if (programEnded(program, now)) return 'inactive';
   if (program.startDate && new Date(program.startDate) > now) return 'upcoming';
   return 'active';
 };
 
 export const directoryMeta = (
-  program: Pick<Program, 'startDate' | 'endDate'>,
+  program: Pick<Program, 'startDate' | 'endDate' | 'inactiveAt'>,
   section: DirectorySection,
   locale: string,
 ): string => {
   const date = (value: Date | string) => formatDate(value, 'MMM d, y', locale);
   if (section === 'template') return 'Dates are set when cloned';
+  if (section === 'inactive' && program.inactiveAt) return `Made inactive ${date(program.inactiveAt)}`;
   if (section === 'inactive' && program.endDate) return `Ended ${date(program.endDate)}`;
   if (program.startDate && program.endDate) return `${date(program.startDate)} – ${date(program.endDate)}`;
   if (program.startDate) return `${section === 'active' ? 'Started' : 'Starts'} ${date(program.startDate)}`;
@@ -104,6 +138,7 @@ type ProgramsState = {
   usersPrograms: (Program & { isTemplate?: boolean })[];
   checkpointNames: CheckpointName[];
   directoryQueries: Record<DirectorySection, string>;
+  directoryFilters: Record<DirectorySection, ProgramFilters>;
 };
 
 type SubmitEnroll = Omit<Enrollment, 'id' | 'createdAt' | 'updatedAt'>;
@@ -124,6 +159,12 @@ const initialState: ProgramsState = {
   usersPrograms: [],
   checkpointNames: [],
   directoryQueries: { active: '', upcoming: '', inactive: '', template: '' },
+  directoryFilters: {
+    active: EMPTY_PROGRAM_FILTERS,
+    upcoming: EMPTY_PROGRAM_FILTERS,
+    inactive: EMPTY_PROGRAM_FILTERS,
+    template: EMPTY_PROGRAM_FILTERS,
+  },
 };
 
 const BASE_URL = '/api/programs';
@@ -132,25 +173,35 @@ export const ProgramsStore = signalStore(
   { providedIn: 'root' },
   withState(initialState),
   withComputed(
-    ({ program, programs, usersPrograms, upcomingPrograms, directoryQueries }, locale = inject(LOCALE_ID)) => ({
+    (
+      { program, programs, usersPrograms, upcomingPrograms, directoryQueries, directoryFilters },
+      locale = inject(LOCALE_ID),
+    ) => ({
       programName: computed(() => program()?.name ?? 'this program'),
       directoryGroups: computed<DirectoryGroup[]>(() => {
         const now = new Date();
         const queries = directoryQueries();
+        const filters = directoryFilters();
         const sorted = [...programs()].sort(
           (a, b) => new Date(a.startDate ?? 0).getTime() - new Date(b.startDate ?? 0).getTime(),
         );
         return DIRECTORY_SECTIONS.map(({ key, title, label, emptyText }) => {
           const inSection = sorted.filter((entry) => directorySectionFor(entry, now) === key);
           const ordered = key === 'inactive' ? [...inSection].reverse() : inSection;
+          const options = programFilterOptions(inSection);
           return {
             key,
             title,
             emptyText,
             query: queries[key],
             total: inSection.length,
+            filters: filters[key],
+            filterCount: programFilterCount(filters[key]),
+            filterChips: programFilterChips(filters[key], options),
+            filterOptions: options,
             cards: ordered
               .filter((entry) => matchesDirectoryQuery(entry, queries[key]))
+              .filter((entry) => matchesProgramFilters(entry, filters[key]))
               .map((entry) => ({
                 program: entry,
                 label,
@@ -171,8 +222,11 @@ export const ProgramsStore = signalStore(
               status,
               label: PROGRAM_STATUS_LABELS[status],
               isInactive: status === 'archived',
-              meta:
-                status === 'archived' && joined.endDate ? `Ended ${formatDate(joined.endDate, 'MMM d', locale)}` : '',
+              meta: joined.inactiveAt
+                ? 'Inactive'
+                : status === 'archived' && joined.endDate
+                  ? `Ended ${formatDate(joined.endDate, 'MMM d', locale)}`
+                  : '',
             };
           })
           .sort((a, b) => Number(a.isInactive) - Number(b.isInactive));
@@ -219,7 +273,23 @@ export const ProgramsStore = signalStore(
         patchState(store, (state) => ({ directoryQueries: { ...state.directoryQueries, [section]: query } }));
       },
       clearDirectoryQueries: () => {
-        patchState(store, { directoryQueries: initialState.directoryQueries });
+        patchState(store, {
+          directoryQueries: initialState.directoryQueries,
+          directoryFilters: initialState.directoryFilters,
+        });
+      },
+      setDirectoryFilter: (section: DirectorySection, key: ProgramFilterKey, value: string) => {
+        patchState(store, (state) => ({
+          directoryFilters: {
+            ...state.directoryFilters,
+            [section]: withProgramFilter(state.directoryFilters[section], key, value),
+          },
+        }));
+      },
+      clearDirectoryFilters: (section: DirectorySection) => {
+        patchState(store, (state) => ({
+          directoryFilters: { ...state.directoryFilters, [section]: EMPTY_PROGRAM_FILTERS },
+        }));
       },
       clearUserPrograms: () => {
         patchState(store, (state) => ({ ...state, usersPrograms: [] }));
@@ -404,7 +474,7 @@ export const ProgramsStore = signalStore(
           ),
         ),
       ),
-      patchProgram: rxMethod<Partial<Program> & { keepOpen?: boolean; onSaved?: () => void }>(
+      patchProgram: rxMethod<ProgramDetailsPatch & { keepOpen?: boolean; onSaved?: () => void }>(
         pipe(
           exhaustMap(({ keepOpen, onSaved, ...program }) => {
             patchState(store, { programSaving: true });
@@ -434,30 +504,88 @@ export const ProgramsStore = signalStore(
           }),
         ),
       ),
-      addProgram: rxMethod<AddProgram>(
+      addProgram: rxMethod<NewProgram & { onCreated: (program: Program) => void }>(
         pipe(
-          switchMap((program) =>
-            http.post<Program>(`${BASE_URL}/partner/${program.partnerId}`, program).pipe(
+          exhaustMap(({ onCreated, partnerId, ...program }) => {
+            patchState(store, { programSaving: true });
+            return http.post<Program>(`${BASE_URL}/partner/${partnerId}`, { ...program, partnerId }).pipe(
+              tapResponse({
+                next: (created) => {
+                  patchState(store, (state) => ({ programs: [...state.programs, created] }));
+                  snackBar.open('Program created', undefined, { panelClass: 'success' });
+                  onCreated(created);
+                },
+                error: (resp: HttpErrorResponse) => {
+                  snackBar.open(
+                    resp.error?.message?.[0] || 'We could not create the program. Please try again.',
+                    undefined,
+                    {
+                      panelClass: 'error',
+                    },
+                  );
+                },
+                finalize: () => patchState(store, { programSaving: false }),
+              }),
+            );
+          }),
+        ),
+      ),
+      saveSetup: rxMethod<{ id: string; setup: ProgramSetup; onSaved: () => void }>(
+        pipe(
+          exhaustMap(({ id, setup, onSaved }) => {
+            patchState(store, { programSaving: true });
+            return http.put<Program>(`${BASE_URL}/${id}/setup`, setup).pipe(
               tapResponse({
                 next: (program) => {
                   patchState(store, (state) => ({
-                    programs: [...state.programs, program],
+                    programs: state.programs.map((item) => (item.id === program.id ? { ...item, ...program } : item)),
+                    program: state.program?.id === program.id ? { ...state.program, ...program } : state.program,
                   }));
-                  dialogRef.closeAll();
-                  snackBar.open(`${program.name} has been created!`, undefined, {
-                    panelClass: 'success',
-                    duration: 5000,
-                  });
+                  snackBar.open('Setup saved', undefined, { panelClass: 'success' });
+                  onSaved();
                 },
                 error: (resp: HttpErrorResponse) => {
-                  snackBar.open(resp.error.message[0] || `There was an error creating the program`, undefined, {
-                    panelClass: 'error',
-                    duration: 5000,
-                  });
+                  snackBar.open(
+                    resp.error?.message?.[0] || 'We could not save the setup. Please try again.',
+                    undefined,
+                    {
+                      panelClass: 'error',
+                    },
+                  );
                 },
+                finalize: () => patchState(store, { programSaving: false }),
               }),
-            ),
-          ),
+            );
+          }),
+        ),
+      ),
+      setProgramActive: rxMethod<{ id: string; active: boolean; onSaved?: () => void }>(
+        pipe(
+          exhaustMap(({ id, active, onSaved }) => {
+            patchState(store, { programSaving: true });
+            return http.put<Program>(`${BASE_URL}/${id}/active`, { active }).pipe(
+              tapResponse({
+                next: (saved) => {
+                  patchState(store, (state) => ({
+                    programs: state.programs.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)),
+                    program: state.program?.id === saved.id ? { ...state.program, ...saved } : state.program,
+                  }));
+                  snackBar.open(active ? 'Program is active again' : 'Program moved to inactive programs', undefined, {
+                    panelClass: 'success',
+                  });
+                  onSaved?.();
+                },
+                error: (resp: HttpErrorResponse) => {
+                  snackBar.open(
+                    resp.error?.message?.[0] || 'We could not change the program status. Please try again.',
+                    undefined,
+                    { panelClass: 'error' },
+                  );
+                },
+                finalize: () => patchState(store, { programSaving: false }),
+              }),
+            );
+          }),
         ),
       ),
       deleteEnrollment: rxMethod<{ programId: string; enrollmentId: string }>(
@@ -503,33 +631,6 @@ export const ProgramsStore = signalStore(
                 },
                 error: (resp: HttpErrorResponse) => {
                   snackBar.open(resp.error.message[0] || `There was an error deleting the program`, undefined, {
-                    panelClass: 'error',
-                    duration: 5000,
-                  });
-                },
-              }),
-            ),
-          ),
-        ),
-      ),
-      cloneProgram: rxMethod<[string, string]>(
-        pipe(
-          switchMap(([programId, programName]) =>
-            http.post<Program>(`${BASE_URL}/clone/${programId}`, { name: programName }).pipe(
-              tapResponse({
-                next: (program) => {
-                  patchState(store, (state) => ({
-                    ...state,
-                    programs: [...state.programs, program],
-                  }));
-                  dialogRef.closeAll();
-                  snackBar.open(`${program.name} has been cloned!`, undefined, {
-                    panelClass: 'success',
-                    duration: 5000,
-                  });
-                },
-                error: (resp: HttpErrorResponse) => {
-                  snackBar.open(resp.error.message[0] || `There was an error cloning the program`, undefined, {
                     panelClass: 'error',
                     duration: 5000,
                   });

@@ -1,7 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { validate } from 'class-validator';
 import { CheckpointsService } from './checkpoints.service';
-import { SaveMonthlyProgressDto } from './dto/save-monthly-progress.dto';
+import { ConfirmSavingsDto } from './dto/confirm-savings.dto';
 
 jest.mock('@mas/backend-prisma', () => ({ PrismaService: class {} }));
 jest.mock('@mas/backend-mail', () => ({ MailService: class {} }));
@@ -13,7 +13,7 @@ describe('Participant monthly progress', () => {
   const create = jest.fn();
   const transaction = jest.fn();
   let service: CheckpointsService;
-  const body = { savedMoney: 200, creditScore: 640, application: ' Made progress ' };
+  const body = { creditScore: 640, application: ' Made progress ' };
   beforeEach(() => {
     jest.resetAllMocks();
     const tx = { usersOnPrograms: { findUnique: enrollment }, checkpoint: { findMany: entries, update, create } };
@@ -23,7 +23,7 @@ describe('Participant monthly progress', () => {
     entries.mockResolvedValue([]);
   });
 
-  it('updates the enrolled participant’s existing blank month instead of creating another entry', async () => {
+  it('updates the enrolled participant’s existing blank month instead of creating another entry, leaving the credit score to staff', async () => {
     entries.mockResolvedValue([{ id: 'existing-month', images: [] }]);
     await service.saveParticipantProgress('participant-1', 'program-1', 'Month 3', body);
     expect(enrollment).toHaveBeenCalledWith(
@@ -34,7 +34,7 @@ describe('Participant monthly progress', () => {
     );
     expect(update).toHaveBeenCalledWith({
       where: { id: 'existing-month' },
-      data: { savedMoney: 200, creditScore: 640, application: 'Made progress' },
+      data: { application: 'Made progress' },
       include: { images: true },
     });
     expect(create).not.toHaveBeenCalled();
@@ -42,14 +42,14 @@ describe('Participant monthly progress', () => {
   });
 
   it('creates a missing configured month for the signed-in participant', async () => {
-    await service.saveParticipantProgress('participant-1', 'program-1', 'Month 3', { savedMoney: 0 });
+    await service.saveParticipantProgress('participant-1', 'program-1', 'Month 3', {
+      savedMoney: 500,
+    } as never);
     expect(create).toHaveBeenCalledWith({
       data: {
         userId: 'participant-1',
         programId: 'program-1',
         name: 'Month 3',
-        savedMoney: 0,
-        creditScore: null,
         application: null,
       },
       include: { images: true },
@@ -126,8 +126,12 @@ describe('Participant monthly progress', () => {
     },
   );
 
-  it.each([-1, 1.001, NaN, Infinity])('rejects invalid savings amount %s', async (savedMoney) => {
-    const dto = Object.assign(new SaveMonthlyProgressDto(), { savedMoney });
+  it.each([-1, 1.001, NaN, Infinity, 2_000_000])('rejects a staff savings amount of %s', async (savedMoney) => {
+    const dto = Object.assign(new ConfirmSavingsDto(), { savedMoney });
     expect((await validate(dto)).some((error) => error.property === 'savedMoney')).toBe(true);
+  });
+
+  it('accepts a staff savings amount of zero', async () => {
+    expect(await validate(Object.assign(new ConfirmSavingsDto(), { savedMoney: 0 }))).toEqual([]);
   });
 });

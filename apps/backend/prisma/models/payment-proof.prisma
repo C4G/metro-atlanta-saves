@@ -1,0 +1,12 @@
+model PaymentProof {
+  id        String             @id @default(uuid())
+  createdAt DateTime           @default(now())
+  payment   ParticipantPayment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  paymentId String
+  name      String
+  type      String
+  path      String
+
+  @@index([paymentId])
+  @@map("payment_proofs")
+}

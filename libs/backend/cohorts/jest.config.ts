@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-cohorts',
   preset: '../../../jest.preset.js',

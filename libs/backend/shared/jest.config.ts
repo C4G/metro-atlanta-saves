@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-shared',
   preset: '../../../jest.preset.js',

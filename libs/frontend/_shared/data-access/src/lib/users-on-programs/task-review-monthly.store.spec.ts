@@ -13,10 +13,42 @@ describe('TaskReviewStore monthly progress', () => {
     startDate: startDate.toISOString(),
     months: [1, 2, 3].map((number) => ({ name: `Month ${number}`, number })),
     requirements: [
-      { id: 'budget', name: 'Budget', dueAt: null, month: 1, educationalContentId: null },
-      { id: 'statement', name: 'Upload statement', dueAt: null, month: 2, educationalContentId: null },
-      { id: 'coach', name: 'Meet your coach', dueAt: null, month: 2, educationalContentId: null },
-      { id: 'anytime', name: 'Survey', dueAt: null, month: null, educationalContentId: null },
+      {
+        id: 'budget',
+        name: 'Budget',
+        dueAt: null,
+        month: 1,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'statement',
+        name: 'Upload statement',
+        dueAt: null,
+        month: 2,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'coach',
+        name: 'Meet your coach',
+        dueAt: null,
+        month: 2,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
+      {
+        id: 'anytime',
+        name: 'Survey',
+        dueAt: null,
+        month: null,
+        educationalContentId: null,
+        reminderDaysBefore: null,
+        requiresReview: true,
+      },
     ],
     participants: [
       {
@@ -88,6 +120,24 @@ describe('TaskReviewStore monthly progress', () => {
     expect(month?.checkpoint?.savedMoney).toBe(40);
     expect(store.awaitingReviewTotal()).toBe(1);
     expect(store.unscheduledCount()).toBe(1);
+  });
+
+  it('leaves tasks that skip review out of the review counts', () => {
+    expect(jordan().months.get(2)?.awaitingReview).toBe(1);
+    store.load('program-2');
+    http.expectOne('/api/users-on-programs/program/program-2/task-review').flush({
+      ...data,
+      requirements: data.requirements.map((requirement) =>
+        requirement.id === 'statement' ? { ...requirement, requiresReview: false } : requirement,
+      ),
+    });
+
+    const statement = jordan()
+      .months.get(2)
+      ?.tasks.find(({ requirementId }) => requirementId === 'statement');
+    expect(statement).toEqual(expect.objectContaining({ isComplete: true, needsReview: false }));
+    expect(jordan().months.get(2)?.awaitingReview).toBe(0);
+    expect(store.awaitingReviewTotal()).toBe(0);
   });
 
   it('works out the current month from the start date and summarises each month', () => {
@@ -189,11 +239,28 @@ describe('TaskReviewStore monthly progress', () => {
     store.savePlan({
       months: 3,
       assignments: [{ requirementId: 'budget', month: 1, name: 'Budget review', dueAt: '2026-11-02T04:59:00.000Z' }],
-      newTasks: [{ name: 'Credit check', month: 3, dueAt: null, educationalContentId: null }],
+      newTasks: [
+        {
+          name: 'Credit check',
+          month: 3,
+          dueAt: null,
+          educationalContentId: null,
+          reminderDaysBefore: null,
+          requiresReview: true,
+        },
+      ],
       removedRequirementIds: ['coach'],
       onSaved: jest.fn(),
     });
-    const created = { id: 'credit', name: 'Credit check', dueAt: null, month: 3, educationalContentId: null };
+    const created = {
+      id: 'credit',
+      name: 'Credit check',
+      dueAt: null,
+      month: 3,
+      educationalContentId: null,
+      reminderDaysBefore: null,
+      requiresReview: true,
+    };
     http
       .expectOne('/api/programs/program-1/monthly-plan')
       .flush({ months: 3, assignments: [], created: [created], removedRequirementIds: ['coach'] });

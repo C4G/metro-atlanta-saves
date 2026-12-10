@@ -53,6 +53,26 @@ describe('ProgramsStore inline editing', () => {
     expect(closeAll).not.toHaveBeenCalled();
   });
 
+  it('sends the partner with a new program', () => {
+    const onCreated = jest.fn();
+    store.addProgram({
+      partnerId: 'partner-1',
+      name: 'Fall savers',
+      description: '',
+      startDate: null,
+      months: 6,
+      workshops: [],
+      setup: {} as never,
+      templateId: null,
+      onCreated,
+    });
+    const request = http.expectOne('/api/programs/partner/partner-1');
+    expect(request.request.body).toMatchObject({ partnerId: 'partner-1', name: 'Fall savers', months: 6 });
+    expect(request.request.body.onCreated).toBeUndefined();
+    request.flush({ id: 'program-2', name: 'Fall savers' });
+    expect(onCreated).toHaveBeenCalled();
+  });
+
   it('preserves the saved program after an error and permits retry', () => {
     store.patchProgram({ id: 'program-1', name: 'Updated', keepOpen: true });
     http.expectOne('/api/programs/program-1').flush({}, { status: 500, statusText: 'Server error' });
@@ -61,6 +81,18 @@ describe('ProgramsStore inline editing', () => {
     store.patchProgram({ id: 'program-1', name: 'Updated', keepOpen: true });
     http.expectOne('/api/programs/program-1').flush({ id: 'program-1', name: 'Updated' });
     expect(store.program()?.name).toBe('Updated');
+  });
+
+  it('makes a program inactive and keeps the open program in step', () => {
+    const onSaved = jest.fn();
+    store.setProgramActive({ id: 'program-1', active: false, onSaved });
+    const request = http.expectOne('/api/programs/program-1/active');
+    expect(request.request.method).toBe('PUT');
+    expect(request.request.body).toEqual({ active: false });
+    request.flush({ id: 'program-1', name: 'Pilot', inactiveAt: '2026-12-03T15:00:00.000Z' });
+    expect(store.program()?.inactiveAt).toBe('2026-12-03T15:00:00.000Z');
+    expect(onSaved).toHaveBeenCalled();
+    expect(store.programSaving()).toBe(false);
   });
 
   it('retains the existing close-on-save behavior for dialog editing', () => {
@@ -98,9 +130,12 @@ describe('ProgramsStore dashboard cards', () => {
   });
 
   it('marks joined programs archived once they end and upcoming ones closed once they start', () => {
-    expect(joinedProgramStatus({ endDate: null }, now)).toBe('active');
-    expect(joinedProgramStatus({ endDate: new Date(daysFrom(1)) }, now)).toBe('active');
-    expect(joinedProgramStatus({ endDate: new Date(daysFrom(-1)) }, now)).toBe('archived');
+    expect(joinedProgramStatus({ endDate: null, inactiveAt: null }, now)).toBe('active');
+    expect(joinedProgramStatus({ endDate: new Date(daysFrom(1)), inactiveAt: null }, now)).toBe('active');
+    expect(joinedProgramStatus({ endDate: new Date(daysFrom(-1)), inactiveAt: null }, now)).toBe('archived');
+    expect(joinedProgramStatus({ endDate: new Date(daysFrom(90)), inactiveAt: new Date(daysFrom(-1)) }, now)).toBe(
+      'archived',
+    );
     expect(upcomingProgramStatus({ startDate: new Date(daysFrom(10)) }, now)).toBe('open');
     expect(upcomingProgramStatus({ startDate: new Date(daysFrom(-1)) }, now)).toBe('closed');
   });
@@ -128,22 +163,57 @@ describe('ProgramsStore dashboard cards', () => {
 
   it('sorts staff programs into active, upcoming, inactive and template sections', () => {
     const at = (days: number) => new Date(daysFrom(days));
-    expect(directorySectionFor({ isTemplate: true, startDate: at(-10), endDate: at(-1) }, now)).toBe('template');
-    expect(directorySectionFor({ isTemplate: false, startDate: at(-10), endDate: at(-1) }, now)).toBe('inactive');
-    expect(directorySectionFor({ isTemplate: false, startDate: at(5), endDate: at(90) }, now)).toBe('upcoming');
-    expect(directorySectionFor({ isTemplate: false, startDate: at(-5), endDate: at(90) }, now)).toBe('active');
-    expect(directorySectionFor({ isTemplate: false, startDate: null, endDate: null }, now)).toBe('active');
+    expect(directorySectionFor({ isTemplate: true, startDate: at(-10), endDate: at(-1), inactiveAt: null }, now)).toBe(
+      'template',
+    );
+    expect(directorySectionFor({ isTemplate: false, startDate: at(-10), endDate: at(-1), inactiveAt: null }, now)).toBe(
+      'inactive',
+    );
+    expect(directorySectionFor({ isTemplate: false, startDate: at(5), endDate: at(90), inactiveAt: null }, now)).toBe(
+      'upcoming',
+    );
+    expect(directorySectionFor({ isTemplate: false, startDate: at(-5), endDate: at(90), inactiveAt: null }, now)).toBe(
+      'active',
+    );
+    expect(directorySectionFor({ isTemplate: false, startDate: null, endDate: null, inactiveAt: null }, now)).toBe(
+      'active',
+    );
+    expect(
+      directorySectionFor({ isTemplate: false, startDate: at(-5), endDate: at(90), inactiveAt: at(-1) }, now),
+    ).toBe('inactive');
+    expect(directorySectionFor({ isTemplate: false, startDate: at(5), endDate: at(90), inactiveAt: at(-1) }, now)).toBe(
+      'inactive',
+    );
   });
 
   it('describes program dates for each section', () => {
     const start = new Date('2027-02-01T12:00:00Z');
     const end = new Date('2027-07-31T12:00:00Z');
-    expect(directoryMeta({ startDate: start, endDate: end }, 'upcoming', 'en-US')).toBe('Feb 1, 2027 – Jul 31, 2027');
-    expect(directoryMeta({ startDate: start, endDate: null }, 'upcoming', 'en-US')).toBe('Starts Feb 1, 2027');
-    expect(directoryMeta({ startDate: start, endDate: null }, 'active', 'en-US')).toBe('Started Feb 1, 2027');
-    expect(directoryMeta({ startDate: start, endDate: end }, 'inactive', 'en-US')).toBe('Ended Jul 31, 2027');
-    expect(directoryMeta({ startDate: null, endDate: null }, 'template', 'en-US')).toBe('Dates are set when cloned');
-    expect(directoryMeta({ startDate: null, endDate: null }, 'active', 'en-US')).toBe('Dates to be set');
+    expect(directoryMeta({ startDate: start, endDate: end, inactiveAt: null }, 'upcoming', 'en-US')).toBe(
+      'Feb 1, 2027 – Jul 31, 2027',
+    );
+    expect(directoryMeta({ startDate: start, endDate: null, inactiveAt: null }, 'upcoming', 'en-US')).toBe(
+      'Starts Feb 1, 2027',
+    );
+    expect(directoryMeta({ startDate: start, endDate: null, inactiveAt: null }, 'active', 'en-US')).toBe(
+      'Started Feb 1, 2027',
+    );
+    expect(directoryMeta({ startDate: start, endDate: end, inactiveAt: null }, 'inactive', 'en-US')).toBe(
+      'Ended Jul 31, 2027',
+    );
+    expect(
+      directoryMeta(
+        { startDate: start, endDate: end, inactiveAt: new Date('2027-03-15T12:00:00Z') },
+        'inactive',
+        'en-US',
+      ),
+    ).toBe('Made inactive Mar 15, 2027');
+    expect(directoryMeta({ startDate: null, endDate: null, inactiveAt: null }, 'template', 'en-US')).toBe(
+      'Dates are set when cloned',
+    );
+    expect(directoryMeta({ startDate: null, endDate: null, inactiveAt: null }, 'active', 'en-US')).toBe(
+      'Dates to be set',
+    );
   });
 
   it('matches searches against the name and the description text only', () => {
@@ -198,7 +268,6 @@ describe('ProgramsStore dashboard cards', () => {
       ['active', 2, ['coach', 'pilot']],
       ['upcoming', 1, ['spring']],
       ['inactive', 1, ['old']],
-      ['template', 1, ['default']],
     ]);
     expect(store.directoryGroups()[2].cards[0]).toEqual(
       expect.objectContaining({ label: 'Archived', isInactive: true, isTemplate: false }),

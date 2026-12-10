@@ -1,8 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { LOCALE_ID } from '@angular/core';
+import { LOCALE_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { creditChange, csvCell, participantStatus, ProgramInsightsStore } from './program-insights.store';
+import { ProgramsStore } from '../programs/programs.store';
+import { creditChange, csvCell, participantStatus, payoutStatus, ProgramInsightsStore } from './program-insights.store';
+import { ProgramPaymentsStore } from './program-payments.store';
 import { TaskReviewStore } from './task-review.store';
 
 const startDate = new Date();
@@ -65,6 +67,13 @@ describe('program insights helpers', () => {
     expect(participantStatus({ hasActivity: true, overdueOpen: 0 })).toBe('onTrack');
   });
 
+  it('decides who can be paid from the savings goal', () => {
+    expect(payoutStatus({ isPaid: true, saved: 0, goal: 1000 })).toBe('paid');
+    expect(payoutStatus({ isPaid: false, saved: 1000, goal: 1000 })).toBe('ready');
+    expect(payoutStatus({ isPaid: false, saved: 999.99, goal: 1000 })).toBe('below');
+    expect(payoutStatus({ isPaid: false, saved: 5000, goal: null })).toBe('unset');
+  });
+
   it('quotes spreadsheet cells that need it', () => {
     expect(csvCell('Cy, Jr')).toBe('"Cy, Jr"');
     expect(csvCell('Say "hi"')).toBe('"Say ""hi"""');
@@ -74,12 +83,17 @@ describe('program insights helpers', () => {
 
 describe('ProgramInsightsStore', () => {
   let store: InstanceType<typeof ProgramInsightsStore>;
+  const program = signal<{ savingsGoal: number | null }>({ savingsGoal: 100 });
+  const anaPaid = { id: 'payment-1', userId: 'ana', amount: 150 };
 
   beforeEach(() => {
+    program.set({ savingsGoal: 100 });
     TestBed.configureTestingModule({
       providers: [
         TaskReviewStore,
         ProgramInsightsStore,
+        { provide: ProgramsStore, useValue: { program } },
+        { provide: ProgramPaymentsStore, useValue: { byParticipant: signal(new Map([['ana', anaPaid]])) } },
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: LOCALE_ID, useValue: 'en-US' },
@@ -140,13 +154,45 @@ describe('ProgramInsightsStore', () => {
     ]);
   });
 
+  it('shows who has been paid, who is ready and who is below the goal', () => {
+    store.setSort('name');
+    expect(store.table().map(({ id, payout, paymentId }) => [id, payout, paymentId])).toEqual([
+      ['ana', 'paid', 'payment-1'],
+      ['ben', 'below', null],
+      ['cy', 'below', null],
+    ]);
+    const payouts = store.payouts();
+    expect(payouts).toEqual(
+      expect.objectContaining({
+        hasGoal: true,
+        goalLabel: '$100 goal',
+        paidTotalLabel: '$150',
+        paidCountLabel: '1 of 3 paid',
+      }),
+    );
+    expect(payouts.groups.map(({ status, count }) => [status, count])).toEqual([
+      ['paid', 1],
+      ['ready', 0],
+      ['below', 2],
+    ]);
+  });
+
+  it('marks unpaid people as ready once they reach the goal, and as not paid without one', () => {
+    program.set({ savingsGoal: 30 });
+    expect(store.table().find(({ id }) => id === 'ben')?.payout).toBe('ready');
+    expect(store.payouts().readyCount).toBe(1);
+    program.set({ savingsGoal: null });
+    expect(store.payouts().groups.map(({ status }) => status)).toEqual(['paid', 'unset']);
+    expect(store.payouts().goalLabel).toBe('No savings goal yet');
+  });
+
   it('exports the table as a spreadsheet', () => {
     store.setSort('name');
     expect(store.reportCsv().split('\n')).toEqual([
-      'Participant,Saved,First credit score,Latest credit score,Credit change,Tasks done,Receipts',
-      'Ana Test,150.00,600,640,40,2/2,2',
-      'Ben Test,30.00,700,690,-10,1/2,2',
-      '"Cy, Jr Test",0.00,,,,0/2,0',
+      'Participant,Saved,First credit score,Latest credit score,Credit change,Tasks done,Receipts,Payout',
+      'Ana Test,150.00,600,640,40,2/2,2,Paid',
+      'Ben Test,30.00,700,690,-10,1/2,2,Below goal',
+      '"Cy, Jr Test",0.00,,,,0/2,0,Below goal',
     ]);
   });
 });

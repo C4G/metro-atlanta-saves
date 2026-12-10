@@ -42,6 +42,11 @@ export const ADMIN_GROUPS: readonly AdminGroup[] = [
         route: '/partner-staff/programs',
       },
       {
+        title: 'Program templates',
+        description: 'Save program setups and start new programs from them.',
+        route: '/admin/program-templates',
+      },
+      {
         title: 'Checkpoint names',
         description: 'Configure the checkpoint labels available across programs.',
         route: '/admin/checkpoint-names',

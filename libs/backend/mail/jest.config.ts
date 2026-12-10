@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-mail',
   preset: '../../../jest.preset.js',

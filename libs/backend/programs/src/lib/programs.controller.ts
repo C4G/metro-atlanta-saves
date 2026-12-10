@@ -28,7 +28,9 @@ import {
 import { UserFull } from '@mas/models';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { EnrollDto } from './dto/enroll.dto';
+import { SetProgramActiveDto } from './dto/set-program-active.dto';
 import { CloneProgramDto } from './dto/clone-progrmam.dto';
+import { ProgramSetupDto } from './dto/program-setup.dto';
 import { SaveMonthlyPlanDto } from './dto/save-monthly-plan.dto';
 import { SaveFrequentTaskDto } from './dto/save-frequent-task.dto';
 
@@ -47,10 +49,19 @@ export class ProgramsController {
     @Param('id') id: string,
     @Body() createProgramDto: CreateProgramDto,
   ) {
+    if (request.user.role === 'Administrator') return this.programsService.create(id, createProgramDto);
     if (validateUserAnyRole(request, id)) {
-      throw new UnauthorizedException(['You can only add programs for your associated partner']);
+      throw new UnauthorizedException(['You can only create programs for your partner.']);
     }
-    return this.programsService.create(id, createProgramDto);
+    const { isTemplate: _isTemplate, ...program } = createProgramDto;
+    return this.programsService.create(id, program);
+  }
+
+  @UseGuards(RoleGuard)
+  @Roles('Administrator')
+  @Put(':id/setup')
+  updateSetup(@Param('id') id: string, @Body() setup: ProgramSetupDto) {
+    return this.programsService.updateSetup(id, setup);
   }
 
   @UseGuards(RoleGuard)
@@ -167,6 +178,21 @@ export class ProgramsController {
       throw new ForbiddenException(['Only administrators can move a program to another partner.']);
     }
     return this.programsService.update(id, updateProgramDto);
+  }
+
+  @UseGuards(RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Put(':id/active')
+  async setActive(
+    @Req() request: Request & { user: UserFull },
+    @Param('id') id: string,
+    @Body() { active }: SetProgramActiveDto,
+  ) {
+    const partnerId = await this.programsService.getPartnerId(id);
+    if (validateUserAnyRole(request, partnerId)) {
+      throw new UnauthorizedException(['You can only change programs managed by your partner.']);
+    }
+    return this.programsService.setActive(id, active);
   }
 
   @UseGuards(RoleGuard)

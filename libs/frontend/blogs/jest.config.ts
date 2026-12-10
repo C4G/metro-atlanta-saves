@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'frontend-blogs',
   preset: '../../../jest.preset.js',
