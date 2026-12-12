@@ -1,0 +1,467 @@
+libs/frontend/program-profiles/src/lib/progress/progress.component.ts
+  s_db820372d7c380::t_e967425cab8fec 11,16,20-43,46-52,86-88,91-92,96,100,112-114,116-126,246-267,354-396,400,407-419,421-430,432-472,474,480,483,486,549-552,556-576,578-590,594-598
+libs/models/src/lib/program-setup.ts
+  s_db820372d7c380::t_e967425cab8fec 1-249
+libs/frontend/admin/src/lib/admin.routes.ts
+  s_db820372d7c380::t_e967425cab8fec 23-32
+  s_db820372d7c380::t_a88287e44aff5e 22
+libs/models/src/lib/savings-review.ts
+  s_db820372d7c380::t_e967425cab8fec 1-25
+libs/backend/programs/src/lib/dto/save-monthly-plan.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 6,63-70,105-112
+libs/frontend/program-profiles/src/lib/progress/progress.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 26,37-45,69,129-155,157-159
+libs/frontend/partner-staff/src/lib/program/ui/time-select.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-83
+libs/frontend/_shared/data-access/src/lib/programs/programs.store.ts
+  s_db820372d7c380::t_e967425cab8fec 11-22,25-40,59-63,85-88,98,102,108,114,141,162-167,176-179,184,191,198-201,204,225-229,276-292,477,507,509-537,541-542,544-573,576,579-583,585,587-588
+libs/backend/programs/src/lib/monthly-plan.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-2,102,108-119
+  s_db820372d7c380::t_1457c8138eeada 120-121
+libs/backend/requirements/src/lib/requirement-reminders.service.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 62,139,181-186,190,205-246,266-271,275,336,382
+libs/frontend/_shared/data-access/src/lib/main-nav/main-nav.store.ts
+  s_db820372d7c380::t_e967425cab8fec 21-23,79,96,182
+apps/backend/jest-import-meta.cjs
+  s_db820372d7c380::t_e967425cab8fec 1-16
+libs/frontend/partner-staff/src/lib/program/materials/material-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-397
+libs/frontend/partner-staff/src/lib/program/program.routes.ts
+  s_db820372d7c380::t_e967425cab8fec 51-57
+  s_db820372d7c380::t_b89f03e440d69f 50
+libs/frontend/partner-staff/src/lib/program/setup/month-dates.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-20
+libs/frontend/partner-staff/src/lib/program/setup/setup-summary.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-95
+libs/models/src/lib/task-review.ts
+  s_db820372d7c380::t_e967425cab8fec 1-2,23-35,41,43-46,64-92
+apps/backend/prisma/models/requirement-completion.prisma
+  s_db820372d7c380::t_e967425cab8fec 5,8,10-13,17
+libs/models/src/lib/program-session.ts
+  s_db820372d7c380::t_e967425cab8fec 1-124
+libs/frontend/partner-staff/src/lib/program/manage/payment-detail.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-343
+libs/models/src/index.ts
+  s_db820372d7c380::t_e967425cab8fec 14-19
+apps/backend/prisma/models/users-on-programs.prisma
+  s_db820372d7c380::t_e967425cab8fec 2-27
+libs/models/src/lib/program-setup.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-22
+apps/backend/prisma/migrations/20261128000000_add_program_month_dates/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-3
+libs/frontend/_shared/data-access/src/lib/programs/index.ts
+  s_db820372d7c380::t_e967425cab8fec 3-7
+libs/backend/programs/src/lib/program-emails.service.ts
+  s_db820372d7c380::t_e967425cab8fec 1-116
+libs/backend/programs/src/lib/program-materials.controller.ts
+  s_db820372d7c380::t_e967425cab8fec 1-19,21-28,30-56,58-65,67-78,80-90,92-96,98-102,104-124,126-139
+  s_db820372d7c380::t_1141a41a1e189d 20
+  s_db820372d7c380::t_da6f74d415d400 29,57,66,79,91,97,103,125
+libs/backend/programs/src/lib/program-materials.service.ts
+  s_db820372d7c380::t_e967425cab8fec 1-224
+libs/frontend/partner-staff/src/lib/program/manage/program-settings-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1,3,8-17,20-24,27-28,30,34-36,42-43,46-47,50,54-64,66-123,126-131,137-143,146-177,180-185,187-191,194-224,226-257,261,263-264,272-275,280-283,285-308,320-325,328-330,338-340,349-374
+libs/backend/programs/src/lib/programs.module.ts
+  s_db820372d7c380::t_e967425cab8fec 2-9,11,14-28
+libs/frontend/_shared/data-access/src/lib/users-on-programs/index.ts
+  s_db820372d7c380::t_e967425cab8fec 8-10
+libs/frontend/partner-staff/src/lib/program/manage/program-status.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-87
+libs/backend/programs/src/lib/program-emails.controller.ts
+  s_db820372d7c380::t_da6f74d415d400 3,19,30,38,43
+  s_db820372d7c380::t_e967425cab8fec 1-2,4-18,20-29,31-37,39-42,44-49
+libs/frontend/partner-staff/src/lib/program-templates/program-templates.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-88
+libs/frontend/partner-staff/src/index.ts
+  s_db820372d7c380::t_e967425cab8fec 2
+libs/backend/users-on-programs/src/lib/users-on-programs.module.ts
+  s_db820372d7c380::t_e967425cab8fec 4,10
+libs/frontend/admin/src/lib/admin-settings/admin-settings.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 25-26,52
+libs/frontend/partner-staff/src/lib/program/materials/staff-materials.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-247
+libs/backend/programs/src/lib/program-sessions.controller.ts
+  s_db820372d7c380::t_da6f74d415d400 15,31,36,47,56,69,74
+  s_db820372d7c380::t_e967425cab8fec 1-14,16-30,32-35,37-46,48-55,57-68,70-73,75-80
+libs/frontend/_shared/data-access/src/lib/users-on-programs/my-payout.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-151
+libs/frontend/_shared/data-access/src/lib/checkpoints/checkpoints.store.ts
+  s_db820372d7c380::t_e967425cab8fec 12
+libs/frontend/_shared/data-access/src/lib/programs/program-filters.ts
+  s_db820372d7c380::t_e967425cab8fec 1-106
+libs/frontend/partner-staff/src/lib/program/manage/payments-window.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-141
+libs/frontend/partner-staff/src/lib/program/manage/payment-form.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-400
+libs/frontend/_shared/components/src/lib/add-checkpoint/add-checkpoint.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1,11-17,55-67,87,91-96,118-120,124,130
+libs/frontend/partner-staff/src/lib/program/manage/program-status.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-47
+libs/frontend/partner-staff/src/lib/program/manage/email-groups.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-45
+apps/backend/prisma/migrations/20261127000000_keep_enrollment_details/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-16
+libs/backend/requirements/src/lib/requirement-reminders.service.ts
+  s_db820372d7c380::t_e967425cab8fec 87,106,119-121,294,299-305,323,328
+libs/frontend/partner-staff/src/lib/program/manage/manage-windows.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 2-4,31-33
+  s_db820372d7c380::t_8aed7860b1558d 34-35
+libs/backend/programs/src/lib/dto/set-program-active.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-8
+libs/frontend/partner-staff/src/lib/program/monthly-progress/monthly-progress.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-12,23-24,39,67,287-292,346,373-378,465-486,488-502,519,619-623,625-633,691
+libs/frontend/partner-staff/src/lib/program/monthly-progress/savings-review.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-198
+libs/backend/users-on-programs/src/lib/users-on-programs.service.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 32-38,45-47,54,56,59-64,68,74,190-194,217,300-375
+libs/frontend/dashboard/src/lib/dashboard/requirements-calendar.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 9-13,31,46-49,55-113,167,185-186,220,232,249
+apps/backend/prisma/models/participant-tracking.prisma
+  s_db820372d7c380::t_e967425cab8fec 1-28
+libs/backend/programs/src/lib/dto/save-material.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-66
+libs/frontend/partner-staff/src/lib/program/manage/payment-proofs.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-23
+libs/frontend/partner-staff/src/lib/program/task-review/task-review.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 16-33,42-44
+apps/backend/prisma/models/user.prisma
+  s_db820372d7c380::t_e967425cab8fec 30,34-44
+libs/frontend/partner-staff/src/lib/program-templates/program-templates.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-238
+libs/models/src/lib/program-material.ts
+  s_db820372d7c380::t_e967425cab8fec 1-83
+libs/frontend/_shared/components/src/lib/navigation/main-dock.component.ts
+  s_db820372d7c380::t_e967425cab8fec 36
+apps/backend/prisma/migrations/20261121000000_add_program_sessions/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-25
+libs/backend/programs/src/lib/partner-program-creation.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-54
+libs/backend/programs/src/lib/dto/create-program.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 3-6,8,11,13,16-18,20,57-58,60,64,103-114,123-161
+libs/frontend/partner-staff/src/lib/programs/programs.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1,14-22,24-26,35-87,129-153,166-234,264,301-302,305-309,329-330,333-338
+libs/frontend/program-profiles/src/lib/program-profiles.routes.ts
+  s_db820372d7c380::t_e967425cab8fec 50-60
+libs/frontend/_shared/data-access/src/lib/users-on-programs/program-payments.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1-284
+libs/frontend/partner-staff/src/lib/program-templates/template-editor-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-259
+libs/frontend/_shared/data-access/src/lib/main-nav/main-nav.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 59,63,141-146,151,154,160,171,173
+apps/backend/prisma/models/payment-proof.prisma
+  s_db820372d7c380::t_e967425cab8fec 1-12
+libs/backend/checkpoints/src/lib/checkpoints.service.ts
+  s_db820372d7c380::t_e967425cab8fec 14-15,32-37,98,101,147,150,172-192,194,198-222,224-231,233,235-239
+libs/backend/users-on-programs/src/lib/staff-actions.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 10-15,41-45,47-55,60-63,108,114,116,125-278,282,295,306,314,325-327
+libs/frontend/program-profiles/src/lib/program-profile/coordinator-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-144
+libs/frontend/_shared/components/src/lib/navigation/program-tabs.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1,9-27,71-72
+apps/backend/prisma/migrations/20261125000000_keep_records_after_removal/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-25
+libs/backend/programs/src/lib/dto/send-program-email.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-29
+libs/frontend/_shared/data-access/src/lib/users-on-programs/participant-requirements.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 40-43
+libs/frontend/_shared/data-access/src/lib/programs/programs.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 56-75,86-97,133-138,166-186,192-216
+apps/backend/prisma/models/requirement.prisma
+  s_db820372d7c380::t_e967425cab8fec 2-4,9,11,14
+apps/backend/prisma/migrations/20261126000000_add_payment_proofs/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-27
+libs/backend/programs/src/lib/program-active.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-71
+libs/frontend/partner-staff/src/lib/program/setup/setup-editor.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-356
+libs/backend/users-on-programs/src/lib/participant-tracker.service.ts
+  s_db820372d7c380::t_e967425cab8fec 1-118
+libs/frontend/_shared/components/src/lib/session-ticket/session-ticket.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-157
+libs/models/src/lib/program-email.ts
+  s_db820372d7c380::t_e967425cab8fec 1-42
+libs/backend/programs/src/lib/dto/program-setup.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-256
+libs/frontend/partner-staff/src/lib/program/monthly-progress/monthly-plan-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 28,50-57,138-146,305-330,566
+libs/frontend/partner-staff/src/lib/programs/new-program/new-program-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-422
+apps/backend/prisma/models/program-material.prisma
+  s_db820372d7c380::t_e967425cab8fec 1-43
+apps/backend/prisma/models/former-participant.prisma
+  s_db820372d7c380::t_e967425cab8fec 1-11
+apps/backend/src/assets/templates/session-reminder.hbs
+  s_db820372d7c380::t_e967425cab8fec 1-13
+libs/backend/checkpoints/src/lib/staff-savings.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-80
+libs/frontend/partner-staff/src/lib/program/manage/email-participants-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-357
+libs/frontend/partner-staff/src/lib/program/setup/workshops-editor.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-77
+apps/backend/prisma/models/checkpoint.prisma
+  s_db820372d7c380::t_e967425cab8fec 2-19,21
+apps/backend/prisma/migrations/20261120000000_add_requirement_requires_review/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-2
+libs/backend/users-on-programs/src/lib/task-review.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 83-90
+libs/frontend/partner-staff/src/lib/program/manage/payment-windows.ts
+  s_db820372d7c380::t_e967425cab8fec 1-19
+libs/frontend/partner-staff/src/lib/program/monthly-progress/plan-sessions.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-393
+libs/frontend/_shared/data-access/src/lib/users-on-programs/program-insights.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 3,5-7,70-76,86-87,90,95-96,157-188,192-195
+libs/frontend/_shared/components/src/lib/session-ticket/next-session-banner.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-94
+libs/backend/programs/src/lib/dto/month-dates.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-13
+libs/backend/programs/src/lib/program-templates.service.ts
+  s_db820372d7c380::t_e967425cab8fec 1-187
+apps/backend/prisma/migrations/20261124000000_add_program_emails/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-39
+libs/frontend/_shared/data-access/src/lib/users-on-programs/task-review-monthly.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 16-51,125-142,242-251,255-263
+libs/frontend/partner-staff/src/lib/program/manage/edit-participant-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 7-13,20-21,25,47,98,114-129,131-132,176,204-211,219-220,222,225-226,229-231,246,249-252,264-266,269-274,326,328
+apps/backend/prisma/migrations/20261114000000_add_payout_goal_and_one_payment/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-12
+libs/frontend/_shared/data-access/src/lib/users-on-programs/task-review.store.ts
+  s_db820372d7c380::t_e967425cab8fec 6-7,16,27,39,43-57,61,74,83,130-131,149-150,163-166,193,205,208-211,251-256,274,310-311,462-559,702
+libs/frontend/partner-staff/src/lib/program/manage/manage-program.component.ts
+  s_db820372d7c380::t_e967425cab8fec 3,7,12,18,22,27,47,50,65,74,81,178-183,185-189,212-214,342-403,407-415,536-537,566,570-603,615,627,631-632
+libs/backend/programs/src/lib/program-materials.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-190
+libs/models/src/lib/user-on-program-agg.ts
+  s_db820372d7c380::t_e967425cab8fec 12-17
+libs/frontend/_shared/components/src/lib/material-viewer/material-viewer.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-177
+libs/backend/programs/src/index.ts
+  s_db820372d7c380::t_e967425cab8fec 3-5
+apps/backend/prisma/models/program-email.prisma
+  s_db820372d7c380::t_e967425cab8fec 1-27
+libs/backend/programs/src/lib/program-dates.ts
+  s_db820372d7c380::t_e967425cab8fec 1-41
+libs/backend/programs/src/lib/program-templates.controller.ts
+  s_db820372d7c380::t_da6f74d415d400 3,28,35,44,50
+  s_db820372d7c380::t_e967425cab8fec 1-2,4-27,29-34,36-43,45-49,51-60
+libs/backend/programs/src/lib/programs.service.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-2,4,9-10,13-17,27-32,49,64-75
+libs/frontend/_shared/components/src/lib/view-dynamic-image/view-dynamic-image.component.ts
+  s_db820372d7c380::t_e967425cab8fec 5,71-72
+libs/backend/users-on-programs/src/lib/users-on-programs.controller.ts
+  s_db820372d7c380::t_e967425cab8fec 7,11,16,20,23,28-30,46-64,75,78-81,83-93,95-106,108-119,121-134,136-143,209,215,217-223,225-230,232-244,246-250,253,255,262-263,265-274,276-281,283-291,296,299
+  s_db820372d7c380::t_4f7b4499b689c4 82,94,107,120,135,231,245,264,275,282
+libs/models/src/lib/program-months.ts
+  s_db820372d7c380::t_e967425cab8fec 1-65
+libs/frontend/_shared/data-access/src/lib/users-on-programs/task-review.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 128-228
+libs/frontend/_shared/data-access/src/lib/users-on-programs/monthly-progress.store.ts
+  s_db820372d7c380::t_e967425cab8fec 5,76-79,105-108,194-205,221
+libs/frontend/program-profiles/src/lib/insights/payout-panel.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-155
+libs/frontend/partner-staff/src/lib/program/monthly-progress/monthly-plan-editor.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1,25,34,68,92-94,149,161-168,232,249,307,327-336,343-354,398
+libs/backend/checkpoints/src/lib/checkpoints.controller.ts
+  s_db820372d7c380::t_e967425cab8fec 6,19,21-26,31,71,88,150,159,178,180-182,191,197,212-214,217-221,223-236,238-241
+  s_db820372d7c380::t_4f7b4499b689c4 20,179,222,237
+libs/backend/programs/src/lib/program-sessions.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-192
+libs/frontend/_shared/components/src/lib/receipt-tracker/receipt-tracker.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-16
+libs/frontend/_shared/data-access/src/lib/programs/program-materials.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1-279
+libs/backend/requirements/src/lib/dto/create-requirement.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 2,43-50
+  s_db820372d7c380::t_ed31bb05decdce 51
+libs/frontend/_shared/data-access/src/lib/programs/program-filters.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-77
+libs/frontend/_shared/data-access/src/lib/programs/program-sessions.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1-104
+libs/backend/programs/src/lib/month-dates.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-131
+libs/frontend/_shared/data-access/src/lib/programs/program-emails.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1-77
+libs/frontend/_shared/data-access/src/lib/users-on-programs/program-insights.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1,5-6,12-19,38,64-73,83-89,91-160,162-253,255-257,259-264,266-279,282-328,330-352
+libs/frontend/partner-staff/src/lib/program/setup/month-dates-editor.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-145
+libs/backend/programs/src/lib/programs.service.ts
+  s_db820372d7c380::t_e967425cab8fec 2-22,24,26-35,122-152,154-166,168-209,215,222-223,229-233,243-250,255,264-265,289-290,326-327,351-384,386-430,432-444,500,509,526,535,603-605,607-613
+libs/frontend/partner-staff/src/lib/programs/programs.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 6,37-47,59-60,62,65-68,76,86-87,98,113,116,128-129,132-155,158,161,176
+libs/backend/users-on-programs/src/lib/participant-tracker.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-76
+libs/models/src/lib/savings-review.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-21
+libs/frontend/partner-staff/src/lib/program/setup/program-dates.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-28
+libs/backend/programs/src/lib/program-setup.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-323
+libs/frontend/partner-staff/src/lib/program/monthly-progress/savings-review.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-292
+libs/frontend/partner-staff/src/lib/program/manage/manage-program.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1,6,33-37,61,75,86,169-180
+libs/frontend/partner-staff/src/lib/program/ui/field-help.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-66
+libs/backend/programs/src/lib/programs.controller.ts
+  s_db820372d7c380::t_4f7b4499b689c4 184
+  s_db820372d7c380::t_e967425cab8fec 31,33,48,50,52-60,179-183,185-192
+  s_db820372d7c380::t_1946f600334907 193
+apps/backend/prisma/models/program-session.prisma
+  s_db820372d7c380::t_e967425cab8fec 1-20
+apps/backend/prisma/migrations/20261123000000_add_program_materials/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-51
+apps/backend/prisma/migrations/20261129000000_add_program_inactive/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-2
+libs/backend/users-on-programs/src/lib/dto/tracker.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-32
+libs/backend/mail/src/lib/mail.service.ts
+  s_db820372d7c380::t_e967425cab8fec 1,15-21,90-189,198-203,206,210,308,313
+libs/frontend/_shared/components/src/lib/index.ts
+  s_db820372d7c380::t_e967425cab8fec 19-22
+libs/backend/mail/src/lib/mail.service.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 59-131
+  s_db820372d7c380::t_062aa12c563041 132-133
+libs/frontend/_shared/data-access/src/lib/users-on-programs/program-month.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 22-30
+libs/frontend/dashboard/src/lib/dashboard/requirements-calendar.component.ts
+  s_db820372d7c380::t_e967425cab8fec 4,6,16,31,59,73-93,98-99,153,364-368,397,400,427,566,568-570,612,614-616,622-624,654-656,659-662,675-677,826-827,854-860,866-868,875,912-916,930-954,964,966-967
+libs/frontend/partner-staff/src/lib/program/manage/manage-program.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 6,102-105,126,171-172
+apps/backend/prisma/migrations/20261203000000_multiple_payments_per_payout/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-5
+libs/frontend/partner-staff/src/lib/program/manage/save-template-dialog.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-116
+libs/frontend/partner-staff/src/lib/program/materials/materials.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-86
+apps/backend/prisma/migrations/20261204000000_template_dates/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-3
+apps/backend/prisma/models/partner.prisma
+  s_db820372d7c380::t_e967425cab8fec 2-13
+libs/frontend/partner-staff/src/lib/program/monthly-progress/monthly-progress.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 5,32-58,66,76,108-117,155-167,212
+libs/backend/checkpoints/src/lib/dto/confirm-savings.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-17
+libs/frontend/partner-staff/src/lib/program/monthly-progress/plan-sessions.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-108
+libs/frontend/partner-staff/src/lib/program/requirements/ui/add-requirement/add-requirement.component.ts
+  s_db820372d7c380::t_e967425cab8fec 7,32,134-139,186
+libs/frontend/_shared/data-access/src/lib/users-on-programs/program-month.ts
+  s_db820372d7c380::t_e967425cab8fec 1-2,5-12
+libs/frontend/partner-staff/src/lib/program/setup/program-dates-editor.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-139
+libs/frontend/partner-staff/src/lib/program/ui/staff-ui.ts
+  s_db820372d7c380::t_e967425cab8fec 25-26,48
+apps/backend/jest.config.ts
+  s_db820372d7c380::t_e967425cab8fec 12
+libs/backend/checkpoints/src/lib/dto/save-monthly-progress.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1
+apps/backend/prisma/models/participant-payment.prisma
+  s_db820372d7c380::t_e967425cab8fec 2-19
+libs/frontend/_shared/components/src/lib/session-ticket/session-ticket.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-91
+libs/frontend/_shared/data-access/src/lib/programs/program-templates.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1-134
+libs/backend/programs/src/lib/program-sessions.service.ts
+  s_db820372d7c380::t_e967425cab8fec 1-203
+libs/backend/users-on-programs/src/lib/dto/update-payment.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-4
+libs/frontend/_shared/components/src/lib/navigation/program-tabs.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-14
+libs/backend/programs/src/lib/program-emails.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-106
+  s_db820372d7c380::t_9401c8cc5f068e 107-108
+libs/frontend/_shared/data-access/src/lib/users-on-programs/my-payout.store.ts
+  s_db820372d7c380::t_e967425cab8fec 1-145
+libs/frontend/_shared/data-access/src/lib/users-on-programs/program-payments.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-194
+libs/frontend/partner-staff/src/lib/program/insights/program-insights.component.ts
+  s_db820372d7c380::t_e967425cab8fec 2-3,5,10,15-16,24-31,44,118-129,195-238,289-290,318-325,337-367,371-373,391-395,403-406
+  s_db820372d7c380::t_2c3c0082cf1cd2 407
+libs/frontend/partner-staff/src/lib/program/manage/participant-tracker.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-316
+apps/backend/prisma/models/program-template.prisma
+  s_db820372d7c380::t_e967425cab8fec 1-19
+libs/frontend/program-profiles/src/lib/materials/materials.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-49
+libs/frontend/program-profiles/src/lib/materials/materials.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-143
+libs/frontend/partner-staff/src/lib/programs/new-program/new-program-dialog.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-178
+apps/backend/src/assets/templates/payment-recorded.hbs
+  s_db820372d7c380::t_e967425cab8fec 1-7
+apps/backend/prisma/migrations/20261122000000_add_program_setup_and_templates/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-79
+apps/backend/prisma/models/program.prisma
+  s_db820372d7c380::t_e967425cab8fec 2-34
+apps/backend/prisma/migrations/20261206000000_payment_names/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-2
+apps/backend/src/assets/templates/program-email.hbs
+  s_db820372d7c380::t_e967425cab8fec 1-5
+libs/frontend/_shared/components/src/lib/receipt-tracker/receipt-tracker.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-85
+libs/backend/programs/src/lib/dto/save-program-session.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-53
+libs/frontend/program-profiles/src/lib/insights/insights.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1,3-5,9,30-33,74-87,101-107,152-160,162-164,166-198,201-202,236-240
+libs/backend/checkpoints/src/lib/receipt-review.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 6-10,15-16,20-59
+libs/backend/users-on-programs/src/lib/dto/record-payment.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 24-32
+libs/frontend/_shared/components/src/lib/navigation/main-dock.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 4,9,15,35,48,53,63
+libs/frontend/partner-staff/src/lib/program/user-checkpoints/user-checkpoints.component.ts
+  s_db820372d7c380::t_e967425cab8fec 8-9,28-33,61-65,78,119-122,124
+  s_db820372d7c380::t_29a67a62c722b4 123,125
+libs/frontend/_shared/data-access/src/lib/users-on-programs/participant-requirements.store.ts
+  s_db820372d7c380::t_e967425cab8fec 6,10,28-32,42,53,106,124-127,146-163,191-200,206-219
+libs/frontend/program-profiles/src/lib/progress/month-receipts.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-11,15,21,27,122,143,168-170,172-187
+libs/frontend/partner-staff/src/lib/program/ui/time-select.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-24
+libs/backend/users-on-programs/src/lib/users-on-programs.service.ts
+  s_db820372d7c380::t_e967425cab8fec 2,6-15,20,24-25,31,41-108,118-134,168,179,186,189-211,225-229,232,312,321,328-332,345,347-348,361-390,394-468,471,474-486,488-506,526-527,532,567-570,577,579-581,620-637,652-655,657-660,814-815,818-820,828,838-851,853-855,857-861,869-870,895,902-916,918,947-959,961-962,971
+libs/backend/checkpoints/src/lib/monthly-progress.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 4,16,26,37,45-47,129-130,133-135
+  s_db820372d7c380::t_7c324e4f90e3ad 136
+apps/backend/prisma/models/better-auth.prisma
+  s_db820372d7c380::t_e967425cab8fec 24-32
+apps/backend/src/assets/templates/material-added.hbs
+  s_db820372d7c380::t_e967425cab8fec 1-5
+apps/backend/prisma/migrations/20261130000000_staff_confirmed_savings/migration.sql
+  s_db820372d7c380::t_e967425cab8fec 1-19
+libs/frontend/partner-staff/src/lib/program/monthly-progress/monthly-plan-editor.store.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 57-83,158-177
+  s_db820372d7c380::t_aab8408b48dbd4 178-180
+libs/frontend/partner-staff/src/lib/program/program.component.ts
+  s_db820372d7c380::t_e967425cab8fec 13-19,24,43-44,55-56
+libs/backend/programs/src/lib/dto/update-program.dto.ts
+  s_db820372d7c380::t_e967425cab8fec 1-3,5-6,8-25
+libs/frontend/partner-staff/src/lib/program/requirements/ui/add-requirement/add-requirement.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 56,68,104,118,136-144
+  s_db820372d7c380::t_31125031db3d6b 145-146
+libs/frontend/partner-staff/src/lib/program-templates/template-plan.component.ts
+  s_db820372d7c380::t_e967425cab8fec 1-571
+libs/frontend/admin/src/lib/admin-settings/admin-settings.component.ts
+  s_db820372d7c380::t_e967425cab8fec 45-48
+  s_db820372d7c380::t_743b210ecbb065 44
+libs/frontend/partner-staff/src/lib/program/setup/setup.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 1-150
+libs/frontend/program-profiles/src/lib/program-profile/program-profile.component.spec.ts
+  s_db820372d7c380::t_e967425cab8fec 53-54,56-62,67-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0a562d2630114865ae91a6544a8dc48ae418c66f",
+  "prompts": {},
+  "sessions": {
+    "s_db820372d7c380": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c3ffa0fe-8481-4ed4-b76d-2de2d085ca4d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Justin McLellan <jmclellan9@gatech.edu>"
+    }
+  }
+}
