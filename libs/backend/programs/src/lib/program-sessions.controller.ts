@@ -12,13 +12,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ManagedSessionGuard, RoleGuard, Roles, validateUserAnyRole } from '@mas/backend-shared';
-import { UserFull } from '@mas/models';
+import { AuthenticatedRequest, ManagedSessionGuard, RoleGuard, Roles, validateUserAnyRole } from '@mas/backend-shared';
 import { SaveProgramSessionDto } from './dto/save-program-session.dto';
 import { ProgramSessionsService } from './program-sessions.service';
 import { ProgramsService } from './programs.service';
-
-type AuthedRequest = Request & { user: UserFull };
 
 @Controller('programs')
 @ApiBearerAuth()
@@ -31,12 +28,12 @@ export class ProgramSessionsController {
   ) {}
 
   @Get('sessions/calendar')
-  calendar(@Req() request: AuthedRequest) {
+  calendar(@Req() request: AuthenticatedRequest) {
     return this.sessions.calendar(request.user);
   }
 
   @Get(':id/sessions')
-  async list(@Req() request: AuthedRequest, @Param('id') id: string) {
+  async list(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     if (request.user.role) {
       await this.assertManages(request, id);
       return this.sessions.list(id);
@@ -47,7 +44,7 @@ export class ProgramSessionsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   @Post(':id/sessions')
-  async create(@Req() request: AuthedRequest, @Param('id') id: string, @Body() body: SaveProgramSessionDto) {
+  async create(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: SaveProgramSessionDto) {
     await this.assertManages(request, id);
     return this.sessions.create(id, body);
   }
@@ -56,7 +53,7 @@ export class ProgramSessionsController {
   @Roles('Administrator', 'Partner_Staff')
   @Patch(':id/sessions/:sessionId')
   async update(
-    @Req() request: AuthedRequest,
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Param('sessionId') sessionId: string,
     @Body() body: SaveProgramSessionDto,
@@ -69,12 +66,12 @@ export class ProgramSessionsController {
   @Roles('Administrator', 'Partner_Staff')
   @Delete(':id/sessions/:sessionId')
   @HttpCode(204)
-  async remove(@Req() request: AuthedRequest, @Param('id') id: string, @Param('sessionId') sessionId: string) {
+  async remove(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Param('sessionId') sessionId: string) {
     await this.assertManages(request, id);
     await this.sessions.remove(id, sessionId);
   }
 
-  private async assertManages(request: AuthedRequest, programId: string) {
+  private async assertManages(request: AuthenticatedRequest, programId: string) {
     const partnerId = await this.programs.getPartnerId(programId);
     if (validateUserAnyRole(request, partnerId)) {
       throw new UnauthorizedException(['You can only manage sessions for programs your partner runs.']);

@@ -17,6 +17,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import {
+  AuthenticatedRequest,
   guidFileName,
   IMAGES_DIR,
   ManagedSessionGuard,
@@ -25,7 +26,7 @@ import {
   Roles,
   validateUserAnyRole,
 } from '@mas/backend-shared';
-import { MAX_MATERIAL_VIDEO_BYTES, UserFull } from '@mas/models';
+import { MAX_MATERIAL_VIDEO_BYTES } from '@mas/models';
 import type { Response } from 'express';
 import { diskStorage } from 'multer';
 import { createReadStream } from 'node:fs';
@@ -33,8 +34,6 @@ import { join } from 'node:path';
 import { SaveMaterialDto } from './dto/save-material.dto';
 import { checkMaterialFile, MaterialViewer, parseRange, ProgramMaterialsService } from './program-materials.service';
 import { ProgramsService } from './programs.service';
-
-type AuthedRequest = Request & { user: UserFull; headers: Record<string, string | undefined> };
 
 const MATERIAL_UPLOAD = FileInterceptor('file', {
   storage: diskStorage({
@@ -55,7 +54,7 @@ export class ProgramMaterialsController {
   ) {}
 
   @Get(':id/materials')
-  async list(@Req() request: AuthedRequest, @Param('id') id: string) {
+  async list(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     return this.materials.list(id, await this.viewer(request, id));
   }
 
@@ -64,7 +63,7 @@ export class ProgramMaterialsController {
   @Post(':id/materials')
   @UseInterceptors(MATERIAL_UPLOAD)
   async create(
-    @Req() request: AuthedRequest,
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: SaveMaterialDto,
     @UploadedFile() file?: Express.Multer.File,
@@ -77,7 +76,7 @@ export class ProgramMaterialsController {
   @Roles('Administrator', 'Partner_Staff')
   @Patch(':id/materials/:materialId')
   async update(
-    @Req() request: AuthedRequest,
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Param('materialId') materialId: string,
     @Body() body: SaveMaterialDto,
@@ -89,19 +88,19 @@ export class ProgramMaterialsController {
   @Roles('Administrator', 'Partner_Staff')
   @Delete(':id/materials/:materialId')
   @HttpCode(204)
-  async remove(@Req() request: AuthedRequest, @Param('id') id: string, @Param('materialId') materialId: string) {
+  async remove(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Param('materialId') materialId: string) {
     await this.materials.remove(id, materialId, await this.viewer(request, id));
   }
 
   @Post(':id/materials/:materialId/views')
   @HttpCode(204)
-  async view(@Req() request: AuthedRequest, @Param('id') id: string, @Param('materialId') materialId: string) {
+  async view(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Param('materialId') materialId: string) {
     await this.materials.view(id, materialId, await this.viewer(request, id));
   }
 
   @Get(':id/materials/:materialId/file')
   async file(
-    @Req() request: AuthedRequest,
+    @Req() request: AuthenticatedRequest,
     @Res() response: Response,
     @Param('id') id: string,
     @Param('materialId') materialId: string,
@@ -123,7 +122,7 @@ export class ProgramMaterialsController {
     createReadStream(path).pipe(response);
   }
 
-  private async viewer(request: AuthedRequest, programId: string): Promise<MaterialViewer> {
+  private async viewer(request: AuthenticatedRequest, programId: string): Promise<MaterialViewer> {
     const { user } = request;
     if (user.role) {
       const partnerId = await this.programs.getPartnerId(programId);

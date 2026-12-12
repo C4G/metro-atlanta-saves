@@ -2,6 +2,7 @@ import { CheckpointsService } from '@mas/backend-checkpoints';
 import { MailService } from '@mas/backend-mail';
 import { ProgramsService } from '@mas/backend-programs';
 import {
+  AuthenticatedRequest,
   guidFileName,
   imageAbsPath,
   IMAGES_DIR,
@@ -14,7 +15,6 @@ import {
   validateUserIsAdminOrStaff,
 } from '@mas/backend-shared';
 import { UsersService } from '@mas/backend-users';
-import { UserFull } from '@mas/models';
 import {
   BadRequestException,
   Body,
@@ -58,7 +58,7 @@ export class ImagesController {
 
   @Get()
   async getAll(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Query('programId') programId: string,
     @Query('userId') userId?: string,
     @Query('checkpointId') checkpointId?: string,
@@ -92,7 +92,7 @@ export class ImagesController {
   }
 
   @Get(':id')
-  async get(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async get(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const image = await this.imagesService.findByImageId(id);
     if (!image) {
       throw new BadRequestException(['image not found']);
@@ -128,7 +128,7 @@ export class ImagesController {
     }),
   )
   async addImages(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @UploadedFiles(
       new ParseFilePipeBuilder()
         .addMaxSizeValidator({
@@ -209,7 +209,7 @@ export class ImagesController {
 
   @Patch(':id/month')
   async assignMonth(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: AssignReceiptMonthDto,
   ) {
@@ -236,7 +236,7 @@ export class ImagesController {
 
   @Patch(':id')
   async updateImage(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() data: { userId?: string; checkpointId?: string },
   ) {
@@ -253,7 +253,7 @@ export class ImagesController {
   }
 
   @Delete(':id')
-  async deleteImage(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async deleteImage(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const image = await this.imagesService.findByImageId(id);
     if (!image) {
       throw new BadRequestException(['image not found']);

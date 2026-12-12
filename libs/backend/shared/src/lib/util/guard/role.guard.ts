@@ -1,6 +1,6 @@
-import { UserFull } from '@mas/models';
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import type { AuthenticatedRequest } from '../authenticated-request';
 
 @Injectable()
 export class RoleGuard implements CanActivate {
@@ -12,7 +12,7 @@ export class RoleGuard implements CanActivate {
 
   canActivate(context: ExecutionContext): boolean {
     const routeRoles = this.reflector.get<string[]>('roles', context.getHandler());
-    const userRole = (context.switchToHttp().getRequest().user as UserFull).role || '';
+    const userRole = context.switchToHttp().getRequest<AuthenticatedRequest>().user.role || '';
     if (!routeRoles) {
       return true;
     }

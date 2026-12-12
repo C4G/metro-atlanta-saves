@@ -1,4 +1,5 @@
 import {
+  AuthenticatedRequest,
   ManagedSessionGuard,
   RoleGuard,
   Roles,
@@ -9,7 +10,6 @@ import { Body, Controller, Delete, Get, Param, Post, Req, UnauthorizedException,
 import { CreateAlliesOnProgramsDto } from './dto/create-allies-on-programs.dto';
 
 import { ProgramsService } from '@mas/backend-programs';
-import { UserFull } from '@mas/models';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AlliesOnProgramsService } from './allies-on-programs.service';
 
@@ -25,7 +25,7 @@ export class AlliesOnProgramsController {
   ) {}
 
   @Get('program/:id')
-  async getAlliesOnPrograms(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async getAlliesOnPrograms(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const userInProgram = await this.programsService.isUserInProgram(request.user.id, id);
     if (!validateUserIsAdminOrStaff(request) && !userInProgram) {
       throw new UnauthorizedException(['You can only get allies for your associated partner programs']);
@@ -34,10 +34,7 @@ export class AlliesOnProgramsController {
   }
 
   @Post()
-  async createAlliesOnPrograms(
-    @Req() request: Request & { user: UserFull },
-    @Body() createAllyDto: CreateAlliesOnProgramsDto,
-  ) {
+  async createAlliesOnPrograms(@Req() request: AuthenticatedRequest, @Body() createAllyDto: CreateAlliesOnProgramsDto) {
     const program = await this.programsService.findOne(createAllyDto.programId);
 
     if (validateUserAnyRole(request, program.partnerId)) {
@@ -51,7 +48,7 @@ export class AlliesOnProgramsController {
   async deleteAlliesOnPrograms(
     @Param('userId') userId: string,
     @Param('programId') programId: string,
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
   ) {
     const program = await this.programsService.findOne(programId);
 

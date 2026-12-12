@@ -285,7 +285,7 @@ export class EmailRecipientModalComponent {
 
   constructor() {
     this.usersStore.getUsers();
-    this.boardsStore.getAllBoards().subscribe({ error: () => undefined });
+    this.boardsStore.getBoards().subscribe({ error: () => undefined });
     this.programsStore.getPrograms(undefined);
   }
   updateQuery(event: Event): void {

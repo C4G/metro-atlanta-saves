@@ -60,10 +60,12 @@ describe('ProgramEmailsService', () => {
       expect.objectContaining({ to: 'dana@partner.org', subject: 'Copy: Receipts for [First name]' }),
     );
     expect(prisma.programEmail.create).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({
+      expect.objectContaining({
+        data: expect.objectContaining({
           sentCount: 2,
           recipients: { create: [{ userId: 'u1' }, { userId: 'u2' }] },
-        }), }),
+        }),
+      }),
     );
     expect(result).toMatchObject({ sentCount: 2, senderName: 'Dana Reyes', groupLabel: 'Everyone' });
   });

@@ -17,13 +17,13 @@ import { CheckpointsService } from './checkpoints.service';
 import { ProgramsService } from '@mas/backend-programs';
 import { CreateCheckpointDto } from './dto/create-checkpoint.dto';
 import {
+  AuthenticatedRequest,
   ManagedSessionGuard,
   RoleGuard,
   Roles,
   validateUserAnyRole,
   validateUserIsAdminOrStaff,
 } from '@mas/backend-shared';
-import { UserFull } from '@mas/models';
 import { UsersService } from '@mas/backend-users';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '@mas/backend-prisma';
@@ -43,13 +43,13 @@ export class CheckpointsController {
   ) {}
 
   @Get('my/program/:programId')
-  getMyProgress(@Req() request: Request & { user: UserFull }, @Param('programId') programId: string) {
+  getMyProgress(@Req() request: AuthenticatedRequest, @Param('programId') programId: string) {
     return this.checkpointsService.getParticipantProgress(request.user.id, programId);
   }
 
   @Put('my/program/:programId/month/:name')
   saveMyProgress(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('programId') programId: string,
     @Param('name') name: string,
     @Body() body: SaveMonthlyProgressDto,
@@ -59,7 +59,7 @@ export class CheckpointsController {
 
   @Post('my/program/:programId/month/:name/receipt-checkpoint')
   ensureMyReceiptMonth(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('programId') programId: string,
     @Param('name') name: string,
   ) {
@@ -67,7 +67,7 @@ export class CheckpointsController {
   }
 
   @Post()
-  async create(@Req() request: Request & { user: UserFull }, @Body() createCheckpointDto: CreateCheckpointDto) {
+  async create(@Req() request: AuthenticatedRequest, @Body() createCheckpointDto: CreateCheckpointDto) {
     this.assertStaffForSavings(request, createCheckpointDto.savedMoney);
     const program = await this.programsService.findOne(createCheckpointDto.programId);
     const userOnProgram = await this.prismaService.usersOnPrograms.count({
@@ -99,7 +99,7 @@ export class CheckpointsController {
   @Roles('Administrator', 'Partner_Staff')
   @Post('program/:programId/user/:userId/month/:name/receipt-checkpoint')
   async ensureReceiptMonth(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('programId') programId: string,
     @Param('userId') userId: string,
     @Param('name') name: string,
@@ -113,7 +113,7 @@ export class CheckpointsController {
 
   @Get('program/:programId/user/:userId')
   async findAllForUserAndPrograms(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('programId') programId: string,
     @Param('userId') userId: string,
   ) {
@@ -129,7 +129,7 @@ export class CheckpointsController {
   }
 
   @Get(':id')
-  async findOne(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async findOne(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const checkpoint = await this.checkpointsService.findOne(id);
     if (checkpoint == null) {
       throw new BadRequestException(['You can only get checkpoints for your associated program']);
@@ -143,7 +143,7 @@ export class CheckpointsController {
 
   @Patch(':id')
   async update(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() updateCheckpointDto: Partial<CreateCheckpointDto>,
   ) {
@@ -160,7 +160,7 @@ export class CheckpointsController {
   }
 
   @Delete(':id')
-  async remove(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async remove(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const checkpoint = await this.checkpointsService.findOne(id);
     if (checkpoint == null) {
       throw new BadRequestException(['That checkpoint does not exist']);
@@ -176,7 +176,7 @@ export class CheckpointsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   async approve(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() { savedMoney, creditScore }: ConfirmSavingsDto,
   ) {
@@ -200,7 +200,7 @@ export class CheckpointsController {
   @Post(':id/reject')
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
-  async reject(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async reject(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const checkpoint = await this.checkpointsService.findOne(id);
     if (checkpoint == null) {
       throw new BadRequestException(['That checkpoint does not exist']);
@@ -219,7 +219,7 @@ export class CheckpointsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   async updateSavings(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() { savedMoney, creditScore }: ConfirmSavingsDto,
   ) {
@@ -234,7 +234,7 @@ export class CheckpointsController {
     return this.checkpointsService.updateSavings(id, savedMoney, request.user.id, creditScore);
   }
 
-  private assertStaffForSavings(request: Request & { user: UserFull }, savedMoney: number | null | undefined) {
+  private assertStaffForSavings(request: AuthenticatedRequest, savedMoney: number | null | undefined) {
     if (savedMoney !== undefined && !validateUserIsAdminOrStaff(request)) {
       throw new ForbiddenException(['Your program team enters the amount saved after checking your statement.']);
     }

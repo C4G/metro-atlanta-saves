@@ -1,15 +1,11 @@
 import { PrismaService } from '@mas/backend-prisma';
-import { UserFull } from '@mas/models';
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import { fromNodeHeaders } from 'better-auth/node';
 import { mapUser } from '../map-user';
+import type { RequestWithOptionalUser } from '../authenticated-request';
 
-type ManagedRequest = {
-  headers: Record<string, string | string[] | undefined>;
-  user?: UserFull;
-  session?: unknown;
-};
+type ManagedRequest = RequestWithOptionalUser & { session?: unknown };
 
 @Injectable()
 export class ManagedSessionGuard implements CanActivate {
