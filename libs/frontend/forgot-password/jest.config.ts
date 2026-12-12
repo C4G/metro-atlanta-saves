@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'frontend-forgot-password',
   preset: '../../../jest.preset.js',

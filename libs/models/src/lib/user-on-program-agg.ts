@@ -8,12 +8,10 @@ export type UserOnProgramAgg = Prisma.UsersOnProgramsGetPayload<{
     program: {
       select: { name: true; Requirement: { include: { EducationalContent: true } } };
     };
-    requirementCompletions: {
-      select: { requirementId: true; completedAt: true };
-    };
-    checkpoints: {
-      include: { checkpointName: true; images: true };
-      orderBy: [{ createdAt: 'desc' }];
-    };
   };
-}>;
+}> & {
+  requirementCompletions: Prisma.RequirementCompletionGetPayload<{
+    select: { requirementId: true; completedAt: true };
+  }>[];
+  checkpoints: Prisma.CheckpointGetPayload<{ include: { checkpointName: true; images: true } }>[];
+};

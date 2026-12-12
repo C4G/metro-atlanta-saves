@@ -1,22 +1,28 @@
-import { CurrencyPipe, DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
 import { DateInputComponent } from '@mas/frontend-shared-components';
-import { ProgramsStore, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
+import {
+  ProgramPaymentsStore,
+  ProgramsStore,
+  TaskReviewStore,
+  UsersOnProgramsStore,
+} from '@mas/frontend-shared-data-access';
+import { resolveSetup } from '@mas/models';
 import { UsersOnProgramsWithName } from '@mas/models';
 import { toDateInput } from '../monthly-progress/monthly-plan-editor.store';
 import { RequirementsStore } from '../requirements/requirements.store';
 import { AVATAR, CONTROL, CONTROL_SM, CONTROL_SOLID, FIELD, ICON_TILE, LABEL, ROW } from '../ui/staff-ui';
 import { WindowFrameComponent } from '../ui/window-frame.component';
 import { initialsOf } from './manage-program.store';
-import { ParticipantPaymentsStore } from './participant-payments.store';
+import { ParticipantTrackerComponent } from './participant-tracker.component';
+import { paymentCountLabel } from './payments-window.component';
 
 export type EditParticipantData = {
   record: UsersOnProgramsWithName;
-  recordPayment: () => void;
+  openPayment: () => void;
 };
 
 export const FLAGS = [
@@ -38,7 +44,7 @@ export const toNumber = (value: string) => {
 
 @Component({
   selector: 'mas-edit-participant-dialog',
-  imports: [CurrencyPipe, DateInputComponent, DatePipe, MatIcon, ReactiveFormsModule, WindowFrameComponent],
+  imports: [DateInputComponent, MatIcon, ParticipantTrackerComponent, ReactiveFormsModule, WindowFrameComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <form [formGroup]="form" (ngSubmit)="save()">
@@ -89,7 +95,7 @@ export const toNumber = (value: string) => {
           </section>
 
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-work-heading">
-            <h3 id="edit-work-heading" class="text-sm font-bold">Work and income</h3>
+            <h3 id="edit-work-heading" class="text-sm font-bold">{{ setup().income ? 'Work and income' : 'Work' }}</h3>
             <div class="grid gap-3 sm:grid-cols-3">
               <div class="flex flex-col gap-1.5">
                 <label for="edit-employer" [class]="labelClass">Place of employment</label>
@@ -105,23 +111,25 @@ export const toNumber = (value: string) => {
               </div>
             </div>
             <div class="grid gap-3 sm:grid-cols-2">
-              <div class="flex flex-col gap-1.5">
-                <label for="edit-income" [class]="labelClass">Annual income</label>
-                <span class="relative block">
-                  <span
-                    class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted"
-                    aria-hidden="true"
-                  >
-                    $
+              @if (setup().income) {
+                <div class="flex flex-col gap-1.5">
+                  <label for="edit-income" [class]="labelClass">Annual income</label>
+                  <span class="relative block">
+                    <span
+                      class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-muted"
+                      aria-hidden="true"
+                    >
+                      $
+                    </span>
+                    <input
+                      id="edit-income"
+                      formControlName="annualIncome"
+                      inputmode="decimal"
+                      [class]="fieldClass + ' pl-7 tabular-nums'"
+                    />
                   </span>
-                  <input
-                    id="edit-income"
-                    formControlName="annualIncome"
-                    inputmode="decimal"
-                    [class]="fieldClass + ' pl-7 tabular-nums'"
-                  />
-                </span>
-              </div>
+                </div>
+              }
               <div class="flex flex-col gap-1.5">
                 <label for="edit-months" [class]="labelClass">Months employed</label>
                 <input
@@ -165,7 +173,7 @@ export const toNumber = (value: string) => {
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-status-heading">
             <h3 id="edit-status-heading" class="text-sm font-bold">Status</h3>
             <div class="grid gap-2 sm:grid-cols-2">
-              @for (flag of flags; track flag.key) {
+              @for (flag of flags(); track flag.key) {
                 @let on = flagValue(flag.key);
                 <button
                   type="button"
@@ -193,6 +201,14 @@ export const toNumber = (value: string) => {
             </div>
           </section>
 
+          <mas-participant-tracker
+            [programId]="programs.program()?.id ?? ''"
+            [userId]="record.userId"
+            [months]="review.months().length"
+            [currentMonth]="review.currentMonth()"
+            [required]="checkinsRequired()"
+          />
+
           <section class="flex flex-col gap-3 py-4" aria-labelledby="edit-payments-heading">
             <h3 id="edit-payments-heading" class="text-sm font-bold">Payments</h3>
             <div [class]="rowClass + ' flex flex-wrap items-center gap-3 p-2'">
@@ -200,18 +216,19 @@ export const toNumber = (value: string) => {
                 <mat-icon class="mas-icon-sm">payments</mat-icon>
               </span>
               <span class="min-w-0 flex-1">
-                @if (payments(); as paid) {
-                  <span class="block text-sm font-bold tabular-nums">{{ paid.total | currency }} paid</span>
+                @if (payment(); as latest) {
+                  <span class="block text-sm font-bold">{{ paymentCount() }}</span>
                   <span class="block text-xs text-ink-muted">
-                    {{ paid.count }} {{ paid.count === 1 ? 'payment' : 'payments' }}, last on
-                    {{ paid.lastPaidAt | date: 'MMM d, y' }}
+                    Latest {{ latest.amountLabel }} on {{ latest.paidOnLabel }}
                   </span>
                 } @else {
-                  <span class="block text-sm font-bold">No payments yet</span>
-                  <span class="block text-xs text-ink-muted">Payments and check photos are recorded separately</span>
+                  <span class="block text-sm font-bold">Not paid yet</span>
+                  <span class="block text-xs text-ink-muted">Record each payment with a photo of the check</span>
                 }
               </span>
-              <button type="button" [class]="controlSmClass" (click)="recordPayment()">Record payment</button>
+              <button type="button" [class]="controlSmClass" (click)="openPayment()">
+                {{ payment() ? 'Payments' : 'Record payment' }}
+              </button>
             </div>
           </section>
         </div>
@@ -226,10 +243,13 @@ export class EditParticipantDialogComponent {
   readonly dialogRef = inject(MatDialogRef<EditParticipantDialogComponent>);
   private readonly data = inject<EditParticipantData>(MAT_DIALOG_DATA);
   private readonly participants = inject(UsersOnProgramsStore);
-  private readonly paymentsStore = inject(ParticipantPaymentsStore);
+  private readonly paymentsStore = inject(ProgramPaymentsStore);
   readonly programs = inject(ProgramsStore);
   readonly requirements = inject(RequirementsStore);
-  readonly flags = FLAGS;
+  readonly setup = computed(() => resolveSetup(this.programs.program()?.setup));
+  readonly flags = computed(() =>
+    FLAGS.filter(({ key }) => key !== 'creditScoreIncentive' || this.setup().creditScore),
+  );
   readonly labelClass = LABEL;
   readonly fieldClass = FIELD;
   readonly rowClass = ROW;
@@ -241,10 +261,17 @@ export class EditParticipantDialogComponent {
   readonly chipOnClass = 'border-brand/70 bg-surface-raised text-brand-strong';
   readonly chipOffClass = 'border-brand/25 bg-surface-raised/70 text-ink-muted hover:border-brand/70 hover:text-ink';
 
-  private readonly record = this.data.record;
+  readonly record = this.data.record;
+  readonly review = inject(TaskReviewStore);
+  readonly checkinsRequired = computed(() => this.setup().checkins === 'required');
   readonly name = `${this.record.firstName} ${this.record.lastName}`.trim();
   readonly initials = initialsOf(this.record.firstName, this.record.lastName);
-  readonly payments = computed(() => this.paymentsStore.byParticipant().get(this.record.userId) ?? null);
+  private readonly paid = computed(() => this.paymentsStore.allByParticipant().get(this.record.userId) ?? []);
+  readonly payment = computed(() => {
+    const latest = this.paid()[0];
+    return latest ? (this.paymentsStore.views().get(latest.id) ?? null) : null;
+  });
+  readonly paymentCount = computed(() => paymentCountLabel(this.paid().length));
 
   readonly form = inject(FormBuilder).nonNullable.group({
     start: toDateInput(this.record.start),
@@ -296,9 +323,9 @@ export class EditParticipantDialogComponent {
     );
   }
 
-  recordPayment(): void {
+  openPayment(): void {
     this.dialogRef.close();
-    this.data.recordPayment();
+    this.data.openPayment();
   }
 
   save(): void {

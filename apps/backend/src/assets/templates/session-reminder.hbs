@@ -1,0 +1,13 @@
+<p>Hi {{firstName}},</p>
+
+<p><strong>{{sessionName}}</strong> for {{programName}} is coming up.</p>
+
+<p>{{when}}{{#if place}}<br />{{place}}{{/if}}</p>
+
+{{#if link}}
+<p><a href="{{link}}">Join online</a></p>
+{{else}}
+<p>This session is in person only.</p>
+{{/if}}
+
+<p><a href="{{url}}">See your program</a></p>

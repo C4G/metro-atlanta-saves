@@ -1,15 +1,19 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, Injector } from '@angular/core';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIcon } from '@angular/material/icon';
+import { RouterLink } from '@angular/router';
 import { LoaderComponent, SectionPanelComponent } from '@mas/frontend-shared-components';
 import {
   INSIGHTS_PERIODS,
   ParticipantStatus,
+  PayoutStatus,
   ProgramInsightsStore,
   ProgramsStore,
   TaskReviewStore,
 } from '@mas/frontend-shared-data-access';
-import { AVATAR_SM, CONTROL, CONTROL_PRIMARY, SEGMENT, SEGMENT_BUTTON } from '../ui/staff-ui';
+import { openPaymentWindow, PaymentPerson } from '../manage/payment-windows';
+import { AVATAR_SM, CONTROL, CONTROL_PRIMARY, PILLS, SEGMENT, SEGMENT_BUTTON } from '../ui/staff-ui';
 
 const STATUS_BAR: Record<ParticipantStatus, string> = {
   onTrack: 'bg-brand-strong',
@@ -17,6 +21,14 @@ const STATUS_BAR: Record<ParticipantStatus, string> = {
   notStarted: 'bg-ink/15',
 };
 
+const PAYOUT_BAR: Record<PayoutStatus, string> = {
+  paid: 'bg-brand',
+  ready: 'bg-review',
+  below: 'bg-ink/20',
+  unset: 'bg-ink/20',
+};
+
+const PILL_BUTTON = 'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand';
 
 const BADGE =
   'inline-flex min-w-10 items-center justify-center rounded-full border px-2 py-0.5 text-xs font-bold tabular-nums';
@@ -29,7 +41,7 @@ export const CHANGE_BADGES = {
 
 @Component({
   selector: 'mas-program-insights',
-  imports: [LoaderComponent, MatIcon, NgTemplateOutlet, SectionPanelComponent],
+  imports: [LoaderComponent, MatIcon, NgTemplateOutlet, RouterLink, SectionPanelComponent],
   providers: [ProgramInsightsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -103,8 +115,18 @@ export const CHANGE_BADGES = {
         <div class="grid grid-cols-[minmax(0,1fr)] items-stretch gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
           @let savings = insights.savingsByMonth();
           <mas-section-panel heading="Program savings by month" headingId="savings-heading">
-            <span panelActions class="rounded-full bg-brand-soft/80 px-2.5 py-0.5 text-xs font-bold text-brand-strong">
-              Total {{ savings.total }}
+            <span panelActions class="flex flex-wrap items-center gap-2">
+              @if (review.statementsWaitingTotal(); as waiting) {
+                <span
+                  class="rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink"
+                  [title]="'Amounts count once staff approve the statement'"
+                >
+                  {{ waiting }} {{ waiting === 1 ? 'statement' : 'statements' }} waiting
+                </span>
+              }
+              <span class="rounded-full bg-brand-soft/80 px-2.5 py-0.5 text-xs font-bold text-brand-strong">
+                Total {{ savings.total }}
+              </span>
             </span>
             @if (savings.bars.length) {
               <ol class="flex h-56 items-end gap-1.5 px-4 pb-4 pt-6 sm:px-5" aria-label="Savings for each month">
@@ -170,6 +192,50 @@ export const CHANGE_BADGES = {
           </mas-section-panel>
         </div>
 
+        @let payouts = insights.payouts();
+        <mas-section-panel heading="Payouts" headingId="payouts-heading">
+          <span panelActions class="text-xs font-bold text-ink-muted">{{ payouts.goalLabel }}</span>
+          <div class="grid gap-5 p-4 sm:p-5 md:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] md:items-center">
+            <div>
+              <p class="text-xs font-bold text-ink-muted">Paid out</p>
+              <p class="mt-1 text-3xl font-black tabular-nums">{{ payouts.paidTotalLabel }}</p>
+              <p class="mt-0.5 text-xs text-ink-muted">{{ payouts.paidCountLabel }}</p>
+            </div>
+            <div class="flex min-w-0 flex-col gap-3">
+              <div class="flex h-3 overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
+                @for (group of payouts.groups; track group.status) {
+                  <span class="block h-full" [class]="payoutBar[group.status]" [style.width.%]="group.percent"></span>
+                }
+              </div>
+              <ul class="grid gap-2 sm:grid-cols-3">
+                @for (group of payouts.groups; track group.status) {
+                  <li class="flex items-center gap-2.5 text-sm">
+                    <span
+                      class="h-2.5 w-2.5 shrink-0 rounded-full"
+                      [class]="payoutBar[group.status]"
+                      aria-hidden="true"
+                    ></span>
+                    <span class="min-w-0 flex-1 truncate">{{ group.label }}</span>
+                    <span class="font-bold tabular-nums">{{ group.count }}</span>
+                  </li>
+                }
+              </ul>
+              @if (!payouts.hasGoal) {
+                <p class="flex items-start gap-1.5 text-xs text-ink-muted">
+                  <mat-icon class="mas-icon-sm shrink-0" aria-hidden="true">info</mat-icon>
+                  <span>
+                    Add a savings goal in
+                    <a routerLink="../manage" class="font-bold text-brand-strong underline-offset-2 hover:underline">
+                      Program settings
+                    </a>
+                    to see who is ready to be paid.
+                  </span>
+                </p>
+              }
+            </div>
+          </div>
+        </mas-section-panel>
+
         <div
           class="grid grid-cols-[minmax(0,1fr)] items-stretch gap-6 md:grid-cols-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]"
         >
@@ -220,8 +286,8 @@ export const CHANGE_BADGES = {
             }
           </div>
           <div class="overflow-x-auto">
-            <table class="w-full min-w-[44rem] text-sm">
-              <caption class="sr-only">Savings, credit score, tasks and receipts for every participant</caption>
+            <table class="w-full min-w-[52rem] text-sm">
+              <caption class="sr-only">Savings, credit score, tasks, receipts and payout for every participant</caption>
               <thead>
                 <tr class="border-b border-outline/55">
                   @for (column of insights.columns(); track column.label; let index = $index) {
@@ -249,12 +315,14 @@ export const CHANGE_BADGES = {
                   <tr class="border-b border-outline/35 last:border-b-0">
                     <th scope="row" class="py-3 pl-4 pr-3 text-left font-bold sm:pl-5">{{ row.name }}</th>
                     <td class="px-3 py-3 text-center font-bold tabular-nums">{{ row.savedLabel }}</td>
-                    <td class="whitespace-nowrap px-3 py-3 text-center tabular-nums">{{ row.scoreLabel }}</td>
-                    <td class="px-3 py-3 text-center">
-                      <span [class]="row.deltaLabel ? (row.isDecline ? badges.down : badges.up) : badges.none">
-                        {{ row.deltaLabel || '—' }}
-                      </span>
-                    </td>
+                    @if (insights.tracksCredit()) {
+                      <td class="whitespace-nowrap px-3 py-3 text-center tabular-nums">{{ row.scoreLabel }}</td>
+                      <td class="px-3 py-3 text-center">
+                        <span [class]="row.deltaLabel ? (row.isDecline ? badges.down : badges.up) : badges.none">
+                          {{ row.deltaLabel || '—' }}
+                        </span>
+                      </td>
+                    }
                     <td class="px-3 py-3">
                       <span class="mx-auto flex max-w-52 items-center gap-2">
                         <span class="h-1.5 flex-1 overflow-hidden rounded-full bg-ink/10" aria-hidden="true">
@@ -266,10 +334,43 @@ export const CHANGE_BADGES = {
                       </span>
                     </td>
                     <td class="px-3 py-3 text-center tabular-nums">{{ row.receipts }}</td>
+                    <td class="whitespace-nowrap px-3 py-3 text-center">
+                      @switch (row.payout) {
+                        @case ('paid') {
+                          <span class="inline-flex items-center gap-1">
+                            <span [class]="pills.soft">{{ row.payoutLabel }}</span>
+                            <button
+                              type="button"
+                              class="inline-flex min-h-7 items-center gap-0.5 rounded-lg px-1.5 text-xs font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                              [attr.aria-label]="'View payment and proof for ' + row.name"
+                              (click)="openPayment(row, row.paymentId)"
+                            >
+                              <mat-icon class="mas-icon-sm" aria-hidden="true">attach_file</mat-icon>
+                              Proof
+                            </button>
+                          </span>
+                        }
+                        @case ('ready') {
+                          <button
+                            type="button"
+                            [class]="pills.review + ' ' + pillButton + ' hover:border-review'"
+                            [attr.aria-label]="'Record payment for ' + row.name"
+                            (click)="openPayment(row, null)"
+                          >
+                            {{ row.payoutLabel }}
+                          </button>
+                        }
+                        @default {
+                          <span [class]="pills.muted">{{ row.payoutLabel }}</span>
+                        }
+                      }
+                    </td>
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="6" class="p-8 text-center text-sm text-ink-muted">No participants yet.</td>
+                    <td [attr.colspan]="insights.columns().length" class="p-8 text-center text-sm text-ink-muted">
+                      No participants yet.
+                    </td>
                   </tr>
                 }
               </tbody>
@@ -287,12 +388,22 @@ export default class ProgramInsightsComponent {
   private readonly programs = inject(ProgramsStore);
   readonly periods = INSIGHTS_PERIODS;
   readonly statusBar = STATUS_BAR;
+  readonly payoutBar = PAYOUT_BAR;
+  readonly pills = PILLS;
+  readonly pillButton = PILL_BUTTON;
+  private readonly dialog = inject(MatDialog);
+  private readonly injector = inject(Injector);
   readonly badges = CHANGE_BADGES;
   readonly controlClass = CONTROL;
   readonly primaryClass = CONTROL_PRIMARY;
   readonly segmentClass = SEGMENT;
   readonly segmentButtonClass = SEGMENT_BUTTON;
   readonly avatarSmClass = AVATAR_SM;
+
+  openPayment({ id, name, initials }: { id: string; name: string; initials: string }, paymentId: string | null): void {
+    const person: PaymentPerson = { userId: id, name, initials };
+    openPaymentWindow(this.dialog, this.injector, person, paymentId);
+  }
 
   setPeriod(value: string): void {
     const period = this.periods.find((option) => option.value === value);

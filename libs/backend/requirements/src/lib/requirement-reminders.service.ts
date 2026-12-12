@@ -84,7 +84,7 @@ export class RequirementRemindersService implements OnApplicationBootstrap {
       const memberships = await this.prisma.usersOnPrograms.findMany({
         where: {
           programId: requirement.programId,
-          requirementCompletions: { none: { requirementId } },
+          user: { requirementCompletions: { none: { requirementId } } },
         },
         select: { userId: true, programId: true },
       });
@@ -103,7 +103,7 @@ export class RequirementRemindersService implements OnApplicationBootstrap {
           select: {
             userId: true,
             programId: true,
-            requirementCompletions: { select: { requirementId: true } },
+            user: { select: { requirementCompletions: { where: { programId }, select: { requirementId: true } } } },
           },
         }),
         this.prisma.requirement.findMany({
@@ -116,7 +116,9 @@ export class RequirementRemindersService implements OnApplicationBootstrap {
         return;
       }
 
-      const completedIds = new Set([...membership.requirementCompletions.map(({ requirementId }) => requirementId)]);
+      const completedIds = new Set([
+        ...membership.user.requirementCompletions.map(({ requirementId }) => requirementId),
+      ]);
       const now = new Date();
 
       for (const requirement of requirements) {
@@ -289,14 +291,18 @@ export class RequirementRemindersService implements OnApplicationBootstrap {
       where: { id: delivery.id },
       include: {
         requirement: {
-          include: { program: { select: { name: true } } },
+          include: { program: { select: { name: true, inactiveAt: true } } },
         },
         userOnProgram: {
           include: {
             user: { select: { email: true, firstName: true } },
-            requirementCompletions: {
-              where: { requirementId: delivery.requirementId },
-              select: { requirementId: true },
+            program: {
+              select: {
+                requirementCompletions: {
+                  where: { requirementId: delivery.requirementId, userId: delivery.userId },
+                  select: { requirementId: true },
+                },
+              },
             },
           },
         },
@@ -314,12 +320,12 @@ export class RequirementRemindersService implements OnApplicationBootstrap {
       dueAt.getTime() === row.dueAtSnapshot.getTime() &&
       requirement.reminderDaysBefore === row.reminderDaysBefore;
 
-    if (!isCurrentSchedule || !dueAt || dueAt.getTime() <= Date.now()) {
+    if (!isCurrentSchedule || !dueAt || dueAt.getTime() <= Date.now() || requirement.program.inactiveAt) {
       await this.finishWithoutSending(row.id, RequirementReminderStatus.CANCELLED);
       return;
     }
 
-    const completed = row.userOnProgram.requirementCompletions.length > 0;
+    const completed = row.userOnProgram.program.requirementCompletions.length > 0;
     if (completed) {
       await this.finishWithoutSending(row.id, RequirementReminderStatus.SKIPPED);
       return;

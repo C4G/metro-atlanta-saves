@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-users',
   preset: '../../../jest.preset.js',

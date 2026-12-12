@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { AuthStore } from '@mas/frontend-shared-auth';
-import { ProgramsStore } from '@mas/frontend-shared-data-access';
+import { EMPTY_PROGRAM_FILTERS, ProgramsStore } from '@mas/frontend-shared-data-access';
 
 import ProgramsComponent from './programs.component';
 
@@ -34,6 +34,17 @@ describe('ProgramsComponent', () => {
     query,
     total: cards.length,
     cards,
+    filters: EMPTY_PROGRAM_FILTERS,
+    filterCount: 0,
+    filterChips: [] as { key: string; label: string }[],
+    filterOptions: {
+      partners: [
+        { value: 'partner-1', label: 'Frontline Housing' },
+        { value: 'partner-2', label: 'Westside Credit Union' },
+      ],
+      years: [{ value: '2027', label: '2027' }],
+      templates: [] as { value: string; label: string }[],
+    },
   });
   const directoryGroups = signal([
     group('active', 'Active programs', [card(program('program-1', 'Financial Foundations'), 'Active')]),
@@ -41,17 +52,20 @@ describe('ProgramsComponent', () => {
     group('inactive', 'Inactive programs', [
       card(program('program-3', 'Homebuyer Basics'), 'Archived', { isInactive: true }),
     ]),
-    group('template', 'Templates', [
-      card(program('program-2', 'Career Growth', true), 'Template', { isTemplate: true }),
-    ]),
   ]);
   const getPrograms = jest.fn();
   const setDirectoryQuery = jest.fn();
   const clearDirectoryQueries = jest.fn();
+  const setDirectoryFilter = jest.fn();
+  const clearDirectoryFilters = jest.fn();
   const open = jest.fn();
+  const isAdmin = signal(false);
 
   beforeEach(() => {
-    [getPrograms, setDirectoryQuery, clearDirectoryQueries, open].forEach((fn) => fn.mockClear());
+    isAdmin.set(false);
+    [getPrograms, setDirectoryQuery, clearDirectoryQueries, setDirectoryFilter, clearDirectoryFilters, open].forEach(
+      (fn) => fn.mockClear(),
+    );
 
     TestBed.configureTestingModule({
       imports: [ProgramsComponent],
@@ -59,17 +73,18 @@ describe('ProgramsComponent', () => {
         provideRouter([]),
         {
           provide: AuthStore,
-          useValue: { user: signal({ partnerId: 'partner-1' }), isStaff: signal(true), isAdmin: signal(false) },
+          useValue: { user: signal({ partnerId: 'partner-1' }), isStaff: signal(true), isAdmin },
         },
         {
           provide: ProgramsStore,
           useValue: {
-            cloneProgram: jest.fn(),
             deleteProgram: jest.fn(),
             clearDirectoryQueries,
             directoryGroups,
             getPrograms,
             setDirectoryQuery,
+            setDirectoryFilter,
+            clearDirectoryFilters,
           },
         },
         { provide: MatDialog, useValue: { open } },
@@ -80,7 +95,7 @@ describe('ProgramsComponent', () => {
   const panels = (fixture: { nativeElement: HTMLElement }) =>
     Array.from(fixture.nativeElement.querySelectorAll<HTMLElement>('mas-section-panel'));
 
-  it('loads the partner programs into active, upcoming, inactive and template panels', () => {
+  it('loads the partner programs into active, upcoming and inactive panels', () => {
     const fixture = TestBed.createComponent(ProgramsComponent);
     fixture.detectChanges();
 
@@ -91,19 +106,16 @@ describe('ProgramsComponent', () => {
       'Active programs',
       'Upcoming programs',
       'Inactive programs',
-      'Templates',
     ]);
     expect(panels(fixture)[1].textContent).toContain('No upcoming programs.');
   });
 
-  it('puts New program only in the active panel and a search in every panel', () => {
+  it('shows New program to staff in the active panel, with a search in every panel', () => {
     const fixture = TestBed.createComponent(ProgramsComponent);
     fixture.detectChanges();
-
-    expect(panels(fixture).map((panel) => panel.querySelectorAll('input[type="search"]').length)).toEqual([1, 1, 1, 1]);
+    expect(panels(fixture).map((panel) => panel.querySelectorAll('input[type="search"]').length)).toEqual([1, 1, 1]);
     expect(panels(fixture).map((panel) => !!panel.querySelector('button[aria-label="New program"]'))).toEqual([
       true,
-      false,
       false,
       false,
     ]);
@@ -113,22 +125,44 @@ describe('ProgramsComponent', () => {
   it('searches the panel being typed in', () => {
     const fixture = TestBed.createComponent(ProgramsComponent);
     fixture.detectChanges();
-    const input = panels(fixture)[3].querySelector('input') as HTMLInputElement;
-    input.value = 'career';
+    const input = panels(fixture)[2].querySelector('input') as HTMLInputElement;
+    input.value = 'homebuyer';
     input.dispatchEvent(new Event('input'));
 
-    expect(setDirectoryQuery).toHaveBeenCalledWith('template', 'career');
+    expect(setDirectoryQuery).toHaveBeenCalledWith('inactive', 'homebuyer');
   });
 
-  it('opens programs from their cards and offers Clone only on templates', () => {
+  it('filters a panel, showing partner only to admins', () => {
     const fixture = TestBed.createComponent(ProgramsComponent);
     fixture.detectChanges();
-    const [active, , inactive, templates] = panels(fixture);
+    const toggle = () =>
+      (panels(fixture)[0].querySelector('button[aria-label="Filter active programs"]') as HTMLButtonElement).click();
+    toggle();
+    fixture.detectChanges();
+    const labels = () =>
+      Array.from(panels(fixture)[0].querySelectorAll('#filters-active label')).map((label) =>
+        label.textContent?.trim(),
+      );
+    expect(labels()).toEqual(['Start year', 'Savings type', 'Credit score']);
+
+    const year = panels(fixture)[0].querySelector('#active-filter-year') as HTMLSelectElement;
+    year.value = '2027';
+    year.dispatchEvent(new Event('change'));
+    expect(setDirectoryFilter).toHaveBeenCalledWith('active', 'year', '2027');
+
+    isAdmin.set(true);
+    fixture.detectChanges();
+    expect(labels()[0]).toBe('Partner');
+  });
+
+  it('opens programs from their cards', () => {
+    const fixture = TestBed.createComponent(ProgramsComponent);
+    fixture.detectChanges();
+    const [active, , inactive] = panels(fixture);
 
     expect(active.querySelector('a')?.getAttribute('href')).toBe('/partner-staff/programs/program-1/progress');
     expect(active.textContent).toContain('Active');
     expect(inactive.querySelector('article')?.className).toContain('border-dashed');
-    expect(templates.querySelector('button[aria-label="Clone Career Growth"]')).not.toBeNull();
     expect(active.querySelector('button[aria-label^="Clone"]')).toBeNull();
     expect(active.querySelector('button[aria-label="More actions for Financial Foundations"]')).not.toBeNull();
   });
@@ -139,7 +173,7 @@ describe('ProgramsComponent', () => {
 
     expect(open).toHaveBeenCalledWith(
       expect.any(Function),
-      expect.objectContaining({ maxWidth: 'calc(100vw - 2rem)', width: '44rem' }),
+      expect.objectContaining({ width: '60rem', panelClass: 'mas-card-dialog', ariaLabelledBy: 'new-program-heading' }),
     );
   });
 });

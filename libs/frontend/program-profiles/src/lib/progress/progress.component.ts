@@ -8,18 +8,47 @@ import {
   inject,
   Injector,
   input,
+  LOCALE_ID,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { CurrencyPipe, DatePipe, formatCurrency, NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatIcon } from '@angular/material/icon';
-import { ActivatedRoute } from '@angular/router';
-import { LoaderComponent, SectionPanelComponent, SpinnerComponent } from '@mas/frontend-shared-components';
-import { MonthlyProgressStore, TrackerMonthState, UsersOnProgramsStore } from '@mas/frontend-shared-data-access';
+import { MATERIAL_KINDS, MaterialKind, ProgramMaterialView, ProgramSetup, resolveSetup } from '@mas/models';
+import { MatDialog } from '@angular/material/dialog';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { AuthStore } from '@mas/frontend-shared-auth';
+import { openCoordinatorDialog } from '../program-profile/coordinator-dialog.component';
+import {
+  LoaderComponent,
+  materialIcon,
+  materialMeta,
+  NextSessionBannerComponent,
+  openMaterial,
+  ReceiptTrackerComponent,
+  SectionPanelComponent,
+  SessionTicketComponent,
+  SpinnerComponent,
+} from '@mas/frontend-shared-components';
+import {
+  MonthlyProgressStore,
+  ProgramMaterialsStore,
+  ProgramSessionsStore,
+  ProgramsStore,
+  TrackerMonthState,
+  UsersOnProgramsStore,
+} from '@mas/frontend-shared-data-access';
 import { MonthReceiptsComponent } from './month-receipts.component';
+
+const participantGoalHint = (setup: ProgramSetup, months: number, locale: string) => {
+  const amount = formatCurrency(setup.savingsAmount, locale, '$', 'USD', '1.0-0');
+  return setup.savingsRule === 'monthly'
+    ? `Goal: ${amount} this month`
+    : `Goal: ${amount} by the end of month ${Math.max(months, 1)}`;
+};
 
 const PILL_BASE =
   'inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-bold';
@@ -54,15 +83,21 @@ const FIELD_CLASS =
 @Component({
   selector: 'mas-progress',
   imports: [
+    CurrencyPipe,
+    DatePipe,
+    ReceiptTrackerComponent,
     LoaderComponent,
     MatIcon,
+    NextSessionBannerComponent,
+    SessionTicketComponent,
     MonthReceiptsComponent,
     NgTemplateOutlet,
     ReactiveFormsModule,
+    RouterLink,
     SectionPanelComponent,
     SpinnerComponent,
   ],
-  providers: [MonthlyProgressStore],
+  providers: [MonthlyProgressStore, ProgramSessionsStore, ProgramMaterialsStore],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (progressStore.loading()) {
@@ -74,8 +109,21 @@ const FIELD_CLASS =
       </div>
     } @else if (progressStore.trackerMonths().length) {
       <div class="space-y-6 sm:space-y-8">
+        @if (sessionsStore.nextSession(); as session) {
+          <mas-next-session-banner [session]="session" [now]="now" />
+        }
         <mas-section-panel heading="Monthly progress" headingId="months-heading">
-          <div panelActions class="flex items-center gap-2">
+          <div panelActions class="flex flex-wrap items-center justify-end gap-2">
+            @if (!auth.isStaff()) {
+              <button
+                type="button"
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-brand/40 px-2.5 text-xs font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                (click)="emailCoordinator()"
+              >
+                <mat-icon class="mas-icon-sm" aria-hidden="true">mail</mat-icon>
+                Email your coordinator
+              </button>
+            }
             <button
               type="button"
               class="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-brand/40 px-2.5 text-xs font-bold text-brand-strong transition-colors hover:border-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-default disabled:opacity-45"
@@ -195,7 +243,28 @@ const FIELD_CLASS =
             <span panelActions [class]="pillClasses[month.state]">{{ month.stateLabel }}</span>
             <div class="grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
               <div class="flex min-w-0 flex-col gap-3 p-4 sm:p-5">
-                <h3 class="text-sm font-bold">Tasks</h3>
+                @let monthSessions = sessionsStore.byMonth().get(month.number) ?? [];
+                @if (monthSessions.length) {
+                  <div class="flex items-baseline justify-between gap-2">
+                    <h3 class="text-sm font-bold">Sessions</h3>
+                    <span class="text-xs text-ink-muted">
+                      {{ monthSessions.length }} {{ monthSessions.length === 1 ? 'session' : 'sessions' }}
+                    </span>
+                  </div>
+                  <div class="flex flex-col gap-2">
+                    @for (session of monthSessions; track session.id) {
+                      @let attached = materialsStore.bySession().get(session.id)?.[0];
+                      <mas-session-ticket
+                        [session]="session"
+                        layout="stack"
+                        [now]="now"
+                        [materialLabel]="attached ? kindLabel(attached.kind) : null"
+                        (materialOpen)="attached && openMaterial(attached)"
+                      />
+                    }
+                  </div>
+                }
+                <h3 class="text-sm font-bold" [class.mt-2]="monthSessions.length">Tasks</h3>
                 @if (month.tasks.length) {
                   <ul class="flex flex-col gap-2">
                     @for (task of month.tasks; track task.requirementId) {
@@ -282,121 +351,145 @@ const FIELD_CLASS =
                     No tasks for {{ month.name }}
                   </p>
                 }
+                @let monthMaterials = materialsStore.byMonth().get(month.number) ?? [];
+                @if (monthMaterials.length) {
+                  <div class="mt-2 flex items-baseline justify-between gap-2">
+                    <h3 class="text-sm font-bold">Materials</h3>
+                    <a
+                      [routerLink]="['../materials']"
+                      class="text-xs font-bold text-brand-strong hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    >
+                      See all materials
+                    </a>
+                  </div>
+                  <ul class="flex flex-col gap-2">
+                    @for (material of monthMaterials.slice(0, 3); track material.id) {
+                      <li>
+                        <button
+                          type="button"
+                          class="grid w-full grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-brand/25 bg-surface-raised/70 px-3 py-2 text-left transition-colors hover:border-brand/70 hover:bg-surface-raised focus:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          (click)="openMaterial(material)"
+                        >
+                          <span
+                            class="flex h-9 w-9 items-center justify-center rounded-[10px] bg-brand-soft/80 text-brand-strong"
+                            aria-hidden="true"
+                          >
+                            <mat-icon class="mas-icon-md">{{ materialIcon(material.kind) }}</mat-icon>
+                          </span>
+                          <span class="min-w-0">
+                            <span class="flex items-center gap-1.5 truncate text-sm font-bold">
+                              @if (!material.viewed) {
+                                <span class="h-2 w-2 shrink-0 rounded-full bg-brand" aria-hidden="true"></span>
+                                <span class="sr-only">New:</span>
+                              }
+                              {{ material.title }}
+                            </span>
+                            <span class="block truncate text-xs text-ink-muted">{{ materialMeta(material) }}</span>
+                          </span>
+                          <span class="text-xs font-bold text-brand-strong">
+                            {{ material.kind === 'video' ? 'Watch' : 'Open' }}
+                          </span>
+                        </button>
+                      </li>
+                    }
+                  </ul>
+                }
               </div>
 
               <div class="flex min-w-0 flex-col gap-5 border-t border-outline/55 p-4 sm:p-5 lg:border-l lg:border-t-0">
-                <section class="flex flex-col gap-3" [attr.aria-labelledby]="'update-heading-' + month.number">
+                <section class="flex flex-col gap-4" [attr.aria-labelledby]="'update-heading-' + month.number">
                   <div class="flex items-baseline justify-between gap-3">
                     <h3 [id]="'update-heading-' + month.number" class="text-sm font-bold">Monthly update</h3>
                     @if (month.updatedLabel) {
                       <p class="text-xs text-ink-muted">{{ month.updatedLabel }}</p>
                     }
                   </div>
-                  @if (month.verified) {
-                    <p
-                      class="flex items-start gap-2 rounded-xl border border-brand/40 bg-brand-soft/35 px-3 py-2.5 text-xs text-ink"
-                    >
-                      <mat-icon class="mas-icon-sm shrink-0 text-brand-strong" aria-hidden="true">verified</mat-icon>
-                      Verified by your program team. Contact them if a correction is needed.
-                    </p>
-                  }
-                  <form [formGroup]="progressForm" (ngSubmit)="saveProgress(month.name)">
-                    <fieldset [disabled]="progressStore.saving() || month.verified" class="grid gap-3">
-                      <div class="grid grid-cols-2 gap-3">
-                        <div>
-                          <label [for]="'saved-' + month.number" class="block text-xs font-bold text-ink-muted">
-                            Amount saved
-                          </label>
-                          <div class="relative mt-1.5">
-                            <span
-                              aria-hidden="true"
-                              class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-ink-subtle"
-                            >
-                              $
-                            </span>
-                            <input
-                              [id]="'saved-' + month.number"
-                              formControlName="savedMoney"
-                              type="number"
-                              inputmode="decimal"
-                              min="0"
-                              step="0.01"
-                              placeholder="0.00"
-                              [attr.aria-invalid]="showAmountError()"
-                              [class]="fieldClass + ' pl-6'"
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <label [for]="'credit-' + month.number" class="block text-xs font-bold text-ink-muted">
-                            Credit score
-                            <span class="font-normal">(optional)</span>
-                          </label>
-                          <input
-                            [id]="'credit-' + month.number"
-                            formControlName="creditScore"
-                            type="number"
-                            inputmode="numeric"
-                            min="0"
-                            step="1"
-                            placeholder="Optional"
-                            [class]="fieldClass + ' mt-1.5'"
-                          />
-                        </div>
-                      </div>
-                      @if (showAmountError()) {
-                        <p class="text-xs text-danger" role="alert">
-                          Enter an amount of 0 or more, with no more than two decimal places.
-                        </p>
+                  <mas-receipt-tracker [state]="month.savings" [label]="month.name + ' receipt progress'" />
+                  <div class="flex flex-col items-center gap-1 text-center" role="status">
+                    @switch (month.savings) {
+                      @case ('confirmed') {
+                        <span class="text-3xl font-black tabular-nums">
+                          {{ month.checkpoint?.savedMoney | currency }}
+                        </span>
+                        <span class="text-xs text-ink-muted">
+                          Approved by your program team
+                          @if (month.checkpoint?.savingsConfirmedAt; as approvedAt) {
+                            on {{ approvedAt | date: 'MMM d, y' }}
+                          }
+                        </span>
                       }
-                      @if (progressForm.controls.creditScore.touched && progressForm.controls.creditScore.invalid) {
-                        <p class="text-xs text-danger" role="alert">
-                          Enter a whole number of 0 or more, or leave the credit score blank.
-                        </p>
+                      @case ('waiting') {
+                        <span [class]="pendingPill">
+                          <mat-icon class="!h-4 !w-4 !text-base !leading-none" aria-hidden="true">
+                            hourglass_top
+                          </mat-icon>
+                          Pending approval
+                        </span>
+                        <span class="max-w-sm text-xs text-ink-muted">
+                          Your program team will enter the amount after checking your {{ noun() }}.
+                        </span>
                       }
-                      <div>
-                        <label [for]="'notes-' + month.number" class="block text-xs font-bold text-ink-muted">
-                          Notes
-                          <span class="font-normal">(optional)</span>
-                        </label>
-                        <textarea
-                          [id]="'notes-' + month.number"
-                          formControlName="application"
-                          rows="2"
-                          maxlength="2000"
-                          placeholder="A milestone, a challenge or anything your program team should know"
-                          [class]="fieldClass + ' mt-1.5 resize-y py-2.5 leading-5'"
-                        ></textarea>
-                      </div>
-                    </fieldset>
+                      @case ('rejected') {
+                        <span [class]="rejectedPill">
+                          <mat-icon class="!h-4 !w-4 !text-base !leading-none" aria-hidden="true">error</mat-icon>
+                          Not accepted
+                        </span>
+                        <span class="max-w-sm text-xs text-ink-muted">
+                          Upload a clearer photo or a different {{ noun() }}.
+                        </span>
+                      }
+                      @default {
+                        <span class="max-w-sm text-xs text-ink-muted">
+                          Upload this month’s {{ noun() }} to send it for approval.
+                        </span>
+                      }
+                    }
+                    <span class="text-xs text-ink-subtle">{{ goalHint() }}</span>
+                  </div>
+
+                  <mas-month-receipts
+                    [programId]="id()"
+                    [checkpointId]="month.checkpoint?.id || ''"
+                    [monthName]="month.name"
+                    [noun]="setup().savingsDestination === 'brokerage' ? 'statements' : 'receipts'"
+                    [locked]="month.savings === 'confirmed'"
+                    (changed)="progressStore.refresh()"
+                  />
+
+                  <form [formGroup]="progressForm" (ngSubmit)="saveProgress(month.name)" class="flex flex-col gap-2">
+                    <label [for]="'notes-' + month.number" class="block text-xs font-bold text-ink-muted">
+                      Note
+                      <span class="font-normal">(optional)</span>
+                    </label>
+                    <textarea
+                      [id]="'notes-' + month.number"
+                      formControlName="application"
+                      rows="2"
+                      maxlength="2000"
+                      placeholder="A milestone, a challenge or anything your program team should know"
+                      [class]="fieldClass + ' resize-y py-2.5 leading-5'"
+                      [attr.readonly]="month.verified ? '' : null"
+                    ></textarea>
                     @if (progressStore.saveError()) {
-                      <p class="mt-3 text-sm text-danger" role="alert">{{ progressStore.saveError() }}</p>
+                      <p class="text-sm text-danger" role="alert">{{ progressStore.saveError() }}</p>
                     }
                     @if (!month.verified) {
                       <button
                         type="submit"
                         [disabled]="progressStore.saving()"
-                        class="mt-3 inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-brand-strong bg-brand-strong px-5 text-sm font-bold text-brand-on transition-colors hover:border-brand hover:bg-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-60"
+                        class="inline-flex min-h-10 w-full items-center justify-center rounded-xl border border-brand-strong bg-brand-strong px-5 text-sm font-bold text-brand-on transition-colors hover:border-brand hover:bg-brand focus:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-wait disabled:opacity-60"
                       >
                         <span class="relative inline-flex items-center justify-center">
-                          <span [class.invisible]="progressStore.saving()">Save update</span>
+                          <span [class.invisible]="progressStore.saving()">Save note</span>
                           @if (progressStore.saving()) {
                             <mas-spinner class="absolute" />
-                            <span class="sr-only">Save update</span>
+                            <span class="sr-only">Save note</span>
                           }
                         </span>
                       </button>
                     }
                   </form>
                 </section>
-
-                <div class="h-px bg-outline/55" aria-hidden="true"></div>
-
-                <mas-month-receipts
-                  [programId]="id()"
-                  [checkpointId]="month.checkpoint?.id || ''"
-                  [monthName]="month.name"
-                />
               </div>
             </div>
           </mas-section-panel>
@@ -453,27 +546,56 @@ export default class ProgressComponent {
   readonly saveAttempted = signal(false);
   private readonly injector = inject(Injector);
   private readonly monthStrip = viewChild<ElementRef<HTMLElement>>('monthStrip');
+  readonly pendingPill =
+    'inline-flex items-center gap-1 rounded-full bg-warn-soft px-2.5 py-0.5 text-xs font-bold text-warn-ink';
+  readonly rejectedPill =
+    'inline-flex items-center gap-1 rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-bold text-danger';
   readonly progressForm = this.fb.group({
-    savedMoney: this.fb.control<number | null>(null, [
-      Validators.required,
-      Validators.min(0),
-      Validators.pattern(/^\d+(\.\d{1,2})?$/),
-    ]),
-    creditScore: this.fb.control<number | null>(null, [Validators.min(0), Validators.pattern(/^\d+$/)]),
     application: this.fb.nonNullable.control('', Validators.maxLength(2000)),
   });
-  private readonly amountState = toSignal(this.progressForm.controls.savedMoney.statusChanges, {
-    initialValue: 'VALID',
+
+  readonly sessionsStore = inject(ProgramSessionsStore);
+  readonly materialsStore = inject(ProgramMaterialsStore);
+  private readonly dialog = inject(MatDialog);
+  readonly auth = inject(AuthStore);
+
+  emailCoordinator(): void {
+    const program = this.programsStore.program();
+    openCoordinatorDialog(this.dialog, {
+      programId: this.id(),
+      programName: program?.id === this.id() ? program.name : 'Your program',
+      participantName: this.auth.fullName(),
+    });
+  }
+  readonly materialIcon = materialIcon;
+  readonly materialMeta = materialMeta;
+  readonly kindLabel = (kind: MaterialKind) => MATERIAL_KINDS.find(({ value }) => value === kind)?.label ?? 'Open';
+  private readonly programsStore = inject(ProgramsStore);
+  readonly setup = computed(() => {
+    const program = this.programsStore.program();
+    return resolveSetup(program?.id === this.id() ? program.setup : null);
   });
-  readonly showAmountError = computed(() => {
-    this.amountState();
-    const control = this.progressForm.controls.savedMoney;
-    return this.saveAttempted() && control.invalid;
-  });
+  readonly noun = computed(() => (this.setup().savingsDestination === 'brokerage' ? 'statement' : 'receipt'));
+  private readonly locale = inject(LOCALE_ID);
+  readonly goalHint = computed(() =>
+    participantGoalHint(this.setup(), this.progressStore.trackerMonths().length, this.locale),
+  );
+  readonly now = new Date();
+
+  openMaterial(material: ProgramMaterialView): void {
+    openMaterial(this.dialog, material, this.materialsStore.fileUrl(material.id), () =>
+      this.materialsStore.markViewed(material.id),
+    );
+    if (material.fileName) this.materialsStore.markViewed(material.id);
+  }
 
   readonly loadEffect = effect(() => {
     const id = this.id();
-    untracked(() => this.progressStore.load(id));
+    untracked(() => {
+      this.progressStore.load(id);
+      this.sessionsStore.load(id);
+      this.materialsStore.load(id);
+    });
   });
   private openedFragment: string | null = null;
   readonly fragmentEffect = effect(() => {
@@ -508,8 +630,6 @@ export default class ProgressComponent {
     untracked(() => {
       this.saveAttempted.set(false);
       this.progressForm.reset({
-        savedMoney: checkpoint?.savedMoney ?? null,
-        creditScore: checkpoint?.creditScore ?? null,
         application: checkpoint?.application ?? '',
       });
     });
@@ -541,11 +661,8 @@ export default class ProgressComponent {
       return;
     }
     const values = this.progressForm.getRawValue();
-    if (values.savedMoney === null) return;
     this.progressStore.save({
       name,
-      savedMoney: values.savedMoney,
-      creditScore: values.creditScore,
       application: values.application,
       onSaved: () => this.usersOnProgramsStore.getUserOnProgram(),
     });

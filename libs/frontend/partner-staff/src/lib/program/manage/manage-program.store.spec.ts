@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import {
   AlliesOnProgramsStore,
   ParticipantTotals,
+  ProgramPaymentsStore,
   ProgramsStore,
   TaskReviewStore,
   UsersOnProgramsStore,
@@ -99,6 +100,10 @@ describe('ManageProgramStore', () => {
           },
         },
         {
+          provide: ProgramPaymentsStore,
+          useValue: { allByParticipant: signal(new Map([['u2', [{ id: 'payment-1', userId: 'u2' }]]])) },
+        },
+        {
           provide: ProgramsStore,
           useValue: {
             program: signal({ name: 'Pilot', startDate: null, endDate: null, partner: { name: 'Frontline Housing' } }),
@@ -118,6 +123,7 @@ describe('ManageProgramStore', () => {
       ['Zoe Park', 'ZP'],
     ]);
     expect(store.tabs().map(({ count }) => count)).toEqual([2, 1]);
+    expect(store.rows().map(({ paymentId }) => paymentId)).toEqual([null, 'payment-1']);
     store.setQuery('zoe');
     expect(store.rows().map(({ name }) => name)).toEqual(['Zoe Park']);
   });
@@ -162,6 +168,8 @@ describe('ManageProgramStore', () => {
       ['Partner', 'Frontline Housing', false],
       ['Start date', 'Not set', true],
       ['End date', 'Not set', false],
+      ['Savings goal', '$100 every month', false],
+      ['Workshops', 'None yet', false],
       ['Allies', '1 supporting', false],
     ]);
     expect(store.planMonths().map(({ number, hasTasks }) => [number, hasTasks])).toEqual([

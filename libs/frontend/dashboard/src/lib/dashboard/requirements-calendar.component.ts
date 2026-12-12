@@ -1,9 +1,9 @@
 import { DOCUMENT, formatDate, NgClass, NgTemplateOutlet } from '@angular/common';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
 import { CdkConnectedOverlay, CdkOverlayOrigin, ConnectedPosition } from '@angular/cdk/overlay';
-import { ChangeDetectionStrategy, Component, computed, inject, LOCALE_ID, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, LOCALE_ID, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { CalendarTask, ParticipantRequirementsStore } from '@mas/frontend-shared-data-access';
+import { CalendarSessionItem, CalendarTask, ParticipantRequirementsStore } from '@mas/frontend-shared-data-access';
 import { RouterLink } from '@angular/router';
 
 type CalendarDay = {
@@ -13,6 +13,7 @@ type CalendarDay = {
   isToday: boolean;
   tasks: readonly CalendarTask[];
   indicatorTasks: readonly CalendarTask[];
+  sessions: readonly CalendarSessionItem[];
 };
 
 type DueTask = CalendarTask & {
@@ -27,6 +28,7 @@ type DueTask = CalendarTask & {
 type DueGroup = Pick<DueTask, 'isOverdue' | 'rel' | 'weekday' | 'day' | 'month'> & {
   iso: string;
   tasks: DueTask[];
+  sessions: CalendarSessionItem[];
 };
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
@@ -54,7 +56,7 @@ const groupByDate = (tasks: DueTask[]): DueGroup[] => {
       }
     } else {
       const { isOverdue, rel, weekday, day, month } = task;
-      groups.push({ iso, isOverdue, rel, weekday, day, month, tasks: [task] });
+      groups.push({ iso, isOverdue, rel, weekday, day, month, tasks: [task], sessions: [] });
     }
   }
   return groups;
@@ -68,11 +70,33 @@ const PROGRAM_MENU_POSITIONS: ConnectedPosition[] = [
   { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -8 },
 ];
 
-import { SpinnerComponent } from '@mas/frontend-shared-components';
+import { NextSessionBannerComponent, SessionTicketComponent, SpinnerComponent } from '@mas/frontend-shared-components';
+
+export type CalendarView = 'due' | 'month';
+
+export const CALENDAR_VIEW_STORAGE_KEY = 'mas-calendar-view';
+
+export const readCalendarView = (): CalendarView => {
+  try {
+    return localStorage.getItem(CALENDAR_VIEW_STORAGE_KEY) === 'due' ? 'due' : 'month';
+  } catch {
+    return 'month';
+  }
+};
+
+const writeCalendarView = (view: CalendarView) => {
+  try {
+    localStorage.setItem(CALENDAR_VIEW_STORAGE_KEY, view);
+  } catch {
+    return;
+  }
+};
 
 @Component({
   selector: 'mas-requirements-calendar',
   imports: [
+    NextSessionBannerComponent,
+    SessionTicketComponent,
     SpinnerComponent,
     CdkConnectedOverlay,
     CdkOverlayOrigin,
@@ -126,7 +150,7 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
               (click)="view.set('due')"
             >
               <mat-icon class="mas-icon-sm" aria-hidden="true">checklist</mat-icon>
-              Due soon
+              Coming up
               @if (dueOpenCount()) {
                 <span
                   class="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand-strong px-1.5 text-xs text-brand-on"
@@ -337,6 +361,11 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
         </div>
       </div>
 
+      @if (requirementsStore.nextSession(); as session) {
+        <div class="border-b border-outline/55 p-4 sm:px-5">
+          <mas-next-session-banner [session]="session" [programName]="session.programName" [now]="today" />
+        </div>
+      }
       @if (view() === 'due') {
         @let due = dueSoon();
         @if (requirementsStore.loading()) {
@@ -365,10 +394,10 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
               </span>
               @if (requirementsStore.visiblePrograms().length || !requirementsStore.programs().length) {
                 @if (due.isFromToday) {
-                  <p class="mt-3 text-sm font-bold text-ink">Nothing due in the next {{ dueSoonDays }} days</p>
+                  <p class="mt-3 text-sm font-bold text-ink">Nothing coming up in the next {{ dueSoonDays }} days</p>
                   <p class="mt-1 text-xs leading-5 text-ink-muted">Later tasks are in the Month view.</p>
                 } @else {
-                  <p class="mt-3 text-sm font-bold text-ink">Nothing due {{ due.rangeLabel }}</p>
+                  <p class="mt-3 text-sm font-bold text-ink">Nothing coming up {{ due.rangeLabel }}</p>
                   <p class="mt-1 text-xs leading-5 text-ink-muted">
                     Use the arrows to look at other weeks, or open the Month view.
                   </p>
@@ -395,7 +424,7 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
               <p class="mb-2 ml-4 text-xs font-bold uppercase tracking-[0.16em] text-brand-strong lg:hidden">
                 After that
               </p>
-              <ol class="list-none" aria-label="Due tasks by date">
+              <ol class="list-none" aria-label="Tasks and sessions by date">
                 @for (group of due.overdueGroups; track group.iso) {
                   <ng-container *ngTemplateOutlet="timelineGroup; context: { $implicit: group }" />
                 }
@@ -534,8 +563,11 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
                   >
                     {{ day.day }}
                   </span>
-                  @if (day.tasks.length) {
+                  @if (day.tasks.length || day.sessions.length) {
                     <span class="flex h-2 items-center justify-center gap-1" aria-hidden="true">
+                      @if (day.sessions.length) {
+                        <span class="h-2 w-2 rounded-[3px] bg-review"></span>
+                      }
                       @for (task of day.indicatorTasks; track task.id) {
                         <span class="h-2 w-2 rounded-full bg-brand-strong"></span>
                       }
@@ -577,14 +609,19 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
                 >
                   Try again
                 </button>
-              } @else if (selectedTasks().length) {
+              } @else if (selectedTasks().length || selectedSessions().length) {
                 <div class="mt-4 space-y-2">
+                  @for (session of selectedSessions(); track session.id) {
+                    <mas-session-ticket [session]="session" layout="stack" [now]="today" />
+                  }
                   @for (task of selectedTasks(); track task.id) {
                     <ng-container *ngTemplateOutlet="miniRow; context: { $implicit: task, opensTask: true }" />
                   }
                 </div>
               } @else if (requirementsStore.visiblePrograms().length || !requirementsStore.programs().length) {
-                <p class="py-3 text-xs text-ink-muted">Nothing due this day. Choose a marked date to see its tasks.</p>
+                <p class="py-3 text-xs text-ink-muted">
+                  Nothing on this day. Choose a marked date to see what’s planned.
+                </p>
               } @else {
                 <p class="py-3 text-xs text-ink-muted">
                   No programs selected. Choose a program from the Programs menu to see its tasks.
@@ -614,11 +651,15 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
           aria-hidden="true"
         >
           <span
-            class="absolute left-[3px] top-4 h-3.5 w-3.5 rounded-full border-[3px] border-surface ring-1 sm:left-[5px]"
+            class="absolute left-[3px] top-4 h-3.5 w-3.5 border-[3px] border-surface ring-1 sm:left-[5px]"
+            [class.rounded-full]="!group.sessions.length"
+            [class.rounded-[4px]]="group.sessions.length"
             [class.bg-warn-ink]="group.isOverdue"
             [class.ring-warn-ink]="group.isOverdue"
-            [class.bg-brand-strong]="!group.isOverdue"
-            [class.ring-brand-strong]="!group.isOverdue"
+            [class.bg-review]="!group.isOverdue && group.sessions.length"
+            [class.ring-review]="!group.isOverdue && group.sessions.length"
+            [class.bg-brand-strong]="!group.isOverdue && !group.sessions.length"
+            [class.ring-brand-strong]="!group.isOverdue && !group.sessions.length"
           ></span>
         </div>
         <div class="flex min-w-0 flex-1 flex-col gap-2 pb-5 pt-2">
@@ -631,6 +672,9 @@ import { SpinnerComponent } from '@mas/frontend-shared-components';
           >
             {{ group.rel }}
           </span>
+          @for (session of group.sessions; track session.id) {
+            <mas-session-ticket [session]="session" [now]="today" />
+          }
           @for (task of group.tasks; track task.id) {
             @let isNext = dueSoon().nextUp?.id === task.id;
             <article
@@ -779,7 +823,8 @@ export class RequirementsCalendarComponent {
   readonly weekdays = DAYS;
   readonly today = new Date();
   readonly dueSoonDays = DUE_SOON_DAYS;
-  readonly view = signal<'due' | 'month'>('due');
+  readonly view = signal<CalendarView>(readCalendarView());
+  readonly saveView = effect(() => writeCalendarView(this.view()));
   readonly focusedTaskId = signal<string | null>(null);
   readonly todayHeading = formatDate(this.today, 'EEEE, MMMM d', this.locale);
   readonly dueOffset = signal(0);
@@ -806,20 +851,28 @@ export class RequirementsCalendarComponent {
       const date = new Date(month.getFullYear(), month.getMonth(), index + 1);
       const iso = toIsoDate(date);
       const tasks = this.requirementsStore.tasksByDate()[iso] ?? [];
-      const dueLabel = tasks.length ? `, ${tasks.length} item${tasks.length === 1 ? '' : 's'} due` : ', nothing due';
+      const sessions = this.requirementsStore.sessionsByDate()[iso] ?? [];
+      const dueLabel = [
+        tasks.length ? `${tasks.length} item${tasks.length === 1 ? '' : 's'} due` : '',
+        sessions.length ? `${sessions.length} session${sessions.length === 1 ? '' : 's'}` : '',
+      ]
+        .filter(Boolean)
+        .join(', ');
       return {
         day: index + 1,
         iso,
         isToday: iso === todayIso,
         tasks,
-        indicatorTasks: tasks.slice(0, 2),
-        label: `${formatDate(date, 'EEEE, MMMM d, yyyy', this.locale)}${dueLabel}`,
+        indicatorTasks: tasks.slice(0, sessions.length ? 1 : 2),
+        sessions,
+        label: `${formatDate(date, 'EEEE, MMMM d, yyyy', this.locale)}, ${dueLabel || 'nothing planned'}`,
       };
     });
   });
   readonly selectedTasks = computed(() =>
     (this.requirementsStore.tasksByDate()[this.selectedDate()] ?? []).map((task) => this.toDueTask(task)),
   );
+  readonly selectedSessions = computed(() => this.requirementsStore.sessionsByDate()[this.selectedDate()] ?? []);
   readonly selectedDayHeading = computed(() =>
     formatDate(new Date(`${this.selectedDate()}T12:00:00`), 'EEEE, MMMM d', this.locale),
   );
@@ -856,6 +909,11 @@ export class RequirementsCalendarComponent {
     };
   }
 
+  private daysAway(isoDate: string): number {
+    const startOfToday = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
+    return Math.round((new Date(`${isoDate}T00:00:00`).getTime() - startOfToday.getTime()) / DAY_MS);
+  }
+
   private buildDueSoon(offset: number) {
     const startOfToday = new Date(this.today.getFullYear(), this.today.getMonth(), this.today.getDate());
     const tasks = Object.values(this.requirementsStore.tasksByDate())
@@ -869,6 +927,31 @@ export class RequirementsCalendarComponent {
     const overdue = tasks.filter((task) => task.daysAway < offset);
     const firstWeek = tasks.filter((task) => task.daysAway >= offset && task.daysAway < offset + WEEK_DAYS);
     const later = tasks.filter((task) => task.daysAway >= offset + WEEK_DAYS);
+    const sessions = Object.values(this.requirementsStore.sessionsByDate())
+      .flat()
+      .map((session) => ({ session, daysAway: this.daysAway(session.isoDate) }))
+      .filter(({ daysAway }) => daysAway - offset >= 0 && daysAway - offset < DUE_SOON_DAYS);
+    const withSessions = (groups: DueGroup[], from: number, to: number) => {
+      for (const { session, daysAway } of sessions.filter(({ daysAway }) => daysAway >= from && daysAway < to)) {
+        const group = groups.find(({ iso }) => iso === session.isoDate);
+        if (group) {
+          group.sessions.push(session);
+        } else {
+          const at = new Date(`${session.isoDate}T12:00:00`);
+          groups.push({
+            iso: session.isoDate,
+            isOverdue: false,
+            rel: relativeDue(daysAway, false),
+            weekday: formatDate(at, 'EEE', this.locale),
+            day: formatDate(at, 'd', this.locale),
+            month: formatDate(at, 'MMM', this.locale),
+            tasks: [],
+            sessions: [session],
+          });
+        }
+      }
+      return groups.sort((a, b) => a.iso.localeCompare(b.iso));
+    };
     const nextUp = tasks.find((task) => !task.isCompleted) ?? null;
     const laterMonths = new Set(later.map((task) => formatDate(task.dueAt, 'MMMM', this.locale)));
     const start = new Date(startOfToday);
@@ -878,10 +961,10 @@ export class RequirementsCalendarComponent {
     return {
       isFromToday: offset === 0,
       rangeLabel: `${formatDate(start, 'MMM d', this.locale)} – ${formatDate(end, 'MMM d', this.locale)}`,
-      hasTasks: tasks.length > 0,
+      hasTasks: tasks.length > 0 || sessions.length > 0,
       overdueGroups: groupByDate(overdue),
-      weekGroups: groupByDate(firstWeek),
-      laterGroups: groupByDate(later),
+      weekGroups: withSessions(groupByDate(firstWeek), offset, offset + WEEK_DAYS),
+      laterGroups: withSessions(groupByDate(later), offset + WEEK_DAYS, offset + DUE_SOON_DAYS),
       nextUp,
       afterThat: [...overdue, ...firstWeek].filter((task) => task.id !== nextUp?.id),
       later: later.filter((task) => task.id !== nextUp?.id),

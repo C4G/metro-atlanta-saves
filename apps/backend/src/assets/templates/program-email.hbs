@@ -1,0 +1,5 @@
+{{#each paragraphs}}
+<p>{{#each this}}{{this}}{{#unless @last}}<br />{{/unless}}{{/each}}</p>
+{{/each}}
+
+<p style="color:#64748b;font-size:12px">Sent by {{senderName}} from {{programName}}. Reply to this email to answer them.</p>

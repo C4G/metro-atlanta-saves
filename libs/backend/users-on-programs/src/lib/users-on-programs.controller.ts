@@ -4,25 +4,30 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Param,
   Patch,
   Post,
+  Put,
   Req,
   Res,
   UnauthorizedException,
   UnprocessableEntityException,
-  UploadedFile,
+  UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FilesInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { unlink } from 'node:fs';
-import { UsersOnProgramsService } from './users-on-programs.service';
+import { MAX_PAYMENT_PROOFS, UsersOnProgramsService } from './users-on-programs.service';
 import { CreateUsersOnProgramsDto } from './dto/create-users-on-programs.dto';
 import { UpdateUsersOnProgramsDto } from './dto/update-users-on-programs.dto';
 import { VerifyRequirementDto } from './dto/verify-requirement.dto';
 import { RecordPaymentDto } from './dto/record-payment.dto';
+import { SaveCheckinDto, WorkshopAttendanceDto } from './dto/tracker.dto';
+import { ParticipantTrackerService } from './participant-tracker.service';
+import { UpdatePaymentDto } from './dto/update-payment.dto';
 import {
   AuthenticatedRequest,
   guidFileName,
@@ -38,6 +43,25 @@ import {
 
 const PROOF_TYPES = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'application/pdf'];
 
+const PROOF_UPLOAD = FilesInterceptor('proof', MAX_PAYMENT_PROOFS, {
+  storage: diskStorage({
+    destination: (_, __, callback) => callback(null, privateDir(IMAGES_DIR)),
+    filename: guidFileName,
+  }),
+  limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
+});
+
+const discard = (files: Express.Multer.File[]) => files.forEach(({ path }) => unlink(path, () => undefined));
+
+const checkProofs = (files: Express.Multer.File[] = []) => {
+  if (!files.length) throw new BadRequestException(['Add a photo of the check as proof of payment.']);
+  if (files.some(({ mimetype }) => !PROOF_TYPES.includes(mimetype))) {
+    discard(files);
+    throw new UnprocessableEntityException(['Each proof must be a JPG, PNG, WebP, HEIC or PDF file.']);
+  }
+  return files;
+};
+
 import { ProgramsService } from '@mas/backend-programs';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
@@ -48,7 +72,74 @@ export class UsersOnProgramsController {
   constructor(
     private usersOnProgramsService: UsersOnProgramsService,
     private programsService: ProgramsService,
+    private tracker: ParticipantTrackerService,
   ) {}
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Get('program/:programId/participants/:userId/tracker')
+  async getTracker(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.get(programId, userId);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Put('program/:programId/participants/:userId/workshops')
+  async setWorkshopAttendance(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Body() body: WorkshopAttendanceDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.setAttendance(programId, userId, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Post('program/:programId/participants/:userId/checkins')
+  async addCheckin(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Body() body: SaveCheckinDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.addCheckin(programId, userId, request.user.id, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Patch('program/:programId/participants/:userId/checkins/:checkinId')
+  async updateCheckin(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Param('checkinId') checkinId: string,
+    @Body() body: SaveCheckinDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.tracker.updateCheckin(programId, userId, checkinId, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Delete('program/:programId/participants/:userId/checkins/:checkinId')
+  @HttpCode(204)
+  async removeCheckin(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('userId') userId: string,
+    @Param('checkinId') checkinId: string,
+  ) {
+    await this.assertManages(request, programId);
+    await this.tracker.removeCheckin(programId, userId, checkinId);
+  }
 
   @UseGuards(ManagedSessionGuard, RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
@@ -115,47 +206,97 @@ export class UsersOnProgramsController {
   @UseGuards(ManagedSessionGuard, RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   @Post('program/:programId/participants/:userId/payments')
-  @UseInterceptors(
-    FileInterceptor('proof', {
-      storage: diskStorage({
-        destination: (_, __, callback) => callback(null, privateDir(IMAGES_DIR)),
-        filename: guidFileName,
-      }),
-      limits: { fileSize: MAX_IMAGE_SIZE_IN_BYTES },
-    }),
-  )
+  @UseInterceptors(PROOF_UPLOAD)
   async recordPayment(
     @Req() request: AuthenticatedRequest,
     @Param('programId') programId: string,
     @Param('userId') userId: string,
     @Body() body: RecordPaymentDto,
-    @UploadedFile() proof?: Express.Multer.File,
+    @UploadedFiles() uploads?: Express.Multer.File[],
   ) {
-    const discard = () => proof && unlink(proof.path, () => undefined);
-    if (!proof) throw new BadRequestException(['Add a photo of the check as proof of payment.']);
-    if (!PROOF_TYPES.includes(proof.mimetype)) {
-      discard();
-      throw new UnprocessableEntityException(['The proof must be a JPG, PNG, WebP, HEIC or PDF file.']);
-    }
+    const proofs = checkProofs(uploads);
     try {
       await this.assertManages(request, programId);
-      return await this.usersOnProgramsService.recordPayment(programId, userId, request.user.id, body, proof);
+      return await this.usersOnProgramsService.recordPayment(programId, userId, request.user.id, body, proofs);
     } catch (error) {
-      discard();
+      discard(proofs);
       throw error;
     }
   }
 
   @UseGuards(ManagedSessionGuard, RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
-  @Get('program/:programId/payments/:paymentId/proof')
+  @Patch('program/:programId/payments/:paymentId')
+  async updatePayment(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('paymentId') paymentId: string,
+    @Body() body: UpdatePaymentDto,
+  ) {
+    await this.assertManages(request, programId);
+    return this.usersOnProgramsService.updatePayment(programId, paymentId, body);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Post('program/:programId/payments/:paymentId/proofs')
+  @UseInterceptors(PROOF_UPLOAD)
+  async addPaymentProofs(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('paymentId') paymentId: string,
+    @UploadedFiles() uploads?: Express.Multer.File[],
+  ) {
+    const proofs = checkProofs(uploads);
+    try {
+      await this.assertManages(request, programId);
+      return await this.usersOnProgramsService.addPaymentProofs(programId, paymentId, proofs);
+    } catch (error) {
+      discard(proofs);
+      throw error;
+    }
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Delete('program/:programId/payments/:paymentId/proofs/:proofId')
+  async removePaymentProof(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('paymentId') paymentId: string,
+    @Param('proofId') proofId: string,
+  ) {
+    await this.assertManages(request, programId);
+    return this.usersOnProgramsService.removePaymentProof(programId, paymentId, proofId);
+  }
+
+  @UseGuards(ManagedSessionGuard)
+  @Get('program/:programId/my-payout')
+  getMyPayout(@Req() request: AuthenticatedRequest, @Param('programId') programId: string) {
+    return this.usersOnProgramsService.getMyPayout(programId, request.user.id);
+  }
+
+  @UseGuards(ManagedSessionGuard)
+  @Get('program/:programId/my-payout/proofs/:proofId')
+  getMyPayoutProof(
+    @Req() request: AuthenticatedRequest,
+    @Param('programId') programId: string,
+    @Param('proofId') proofId: string,
+  ) {
+    return this.usersOnProgramsService.getMyPayoutProof(programId, request.user.id, proofId);
+  }
+
+  @UseGuards(ManagedSessionGuard, RoleGuard)
+  @Roles('Administrator', 'Partner_Staff')
+  @Get('program/:programId/payments/:paymentId/proofs/:proofId')
   async getPaymentProof(
     @Req() request: AuthenticatedRequest,
     @Param('programId') programId: string,
     @Param('paymentId') paymentId: string,
+    @Param('proofId') proofId: string,
   ) {
     await this.assertManages(request, programId);
-    return this.usersOnProgramsService.getPaymentProof(programId, paymentId);
+    return this.usersOnProgramsService.getPaymentProof(programId, paymentId, proofId);
   }
 
   @UseGuards(ManagedSessionGuard)

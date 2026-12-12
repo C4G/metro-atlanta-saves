@@ -48,6 +48,14 @@ export const programRoutes: Route[] = [
         },
       },
       {
+        path: 'materials',
+        loadComponent: () => import('./materials/staff-materials.component'),
+        resolve: [seoResolver],
+        data: {
+          seo: { title: 'Materials - Program', description: 'Add videos, slides and resources for participants' },
+        },
+      },
+      {
         path: 'tasks',
         loadComponent: () => import('./tasks/program-tasks.component'),
         resolve: [seoResolver],

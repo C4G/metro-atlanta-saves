@@ -1,3 +1,5 @@
+jest.mock('@mas/backend-shared', () => ({ imageAbsPath: (path: string) => `/uploads/${path}` }));
+
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
@@ -97,9 +99,24 @@ describe('ProgramsService.saveMonthlyPlan', () => {
       dueAt: null,
       educationalContentId: 'content-1',
       reminderDaysBefore: null,
+      requiresReview: true,
     });
     expect(result.created).toHaveLength(1);
     expect(result.removedRequirementIds).toEqual(['task-2']);
+  });
+
+  it('saves whether each task needs review', async () => {
+    await service.saveMonthlyPlan('program-1', {
+      months: 3,
+      assignments: [{ requirementId: 'task-1', month: 1, requiresReview: false }],
+      newTasks: [{ name: 'Watch the welcome video', month: 1, requiresReview: false }],
+    });
+
+    expect(updateRequirement).toHaveBeenCalledWith({
+      where: { id: 'task-1' },
+      data: expect.objectContaining({ requiresReview: false }),
+    });
+    expect(createRequirement.mock.calls[0][0].data).toEqual(expect.objectContaining({ requiresReview: false }));
   });
 
   it('saves reminders for tasks that have a due date', async () => {

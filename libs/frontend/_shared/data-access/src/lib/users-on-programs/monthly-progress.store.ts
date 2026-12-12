@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { formatDate } from '@angular/common';
 import { computed, inject, LOCALE_ID } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ExtendedCheckpoint } from '@mas/models';
+import { ExtendedCheckpoint, savingsReviewState } from '@mas/models';
 import { CheckpointName } from '@mas/prisma-client/browser';
 import { tapResponse } from '@ngrx/operators';
 import { patchState, signalStore, withComputed, withMethods, withState } from '@ngrx/signals';
@@ -15,8 +15,6 @@ import { UsersOnProgramsStore } from './users-on-programs.store';
 type ProgressResponse = { checkpointNames: CheckpointName[]; checkpoints: ExtendedCheckpoint[] };
 type ProgressSubmission = {
   name: string;
-  savedMoney: number;
-  creditScore: number | null;
   application: string;
   onSaved: () => void;
 };
@@ -75,6 +73,10 @@ export const MonthlyProgressStore = signalStore(
             name: item.name,
             checkpoint,
             verified: entries.some((entry) => entry.images.some((image) => image.imageVerified)),
+            savings: savingsReviewState(
+              checkpoint,
+              entries.flatMap((entry) => entry.images),
+            ),
             hasProgress:
               !!checkpoint &&
               (checkpoint.savedMoney !== null || checkpoint.creditScore !== null || !!checkpoint.application?.trim()),
@@ -100,7 +102,10 @@ export const MonthlyProgressStore = signalStore(
       );
       const currentMonth = computed(() =>
         Math.min(
-          Math.max(monthOfProgram(programsStore.program()?.startDate, new Date()), 1),
+          Math.max(
+            monthOfProgram(programsStore.program()?.startDate, new Date(), programsStore.program()?.monthDates),
+            1,
+          ),
           Math.max(numbered().length, 1),
         ),
       );
@@ -186,6 +191,18 @@ export const MonthlyProgressStore = signalStore(
         }),
       ),
     ),
+    refresh: rxMethod<void>(
+      pipe(
+        switchMap(() =>
+          http.get<ProgressResponse>(`/api/checkpoints/my/program/${store.programId()}`).pipe(
+            tapResponse({
+              next: ({ checkpoints }) => patchState(store, { checkpoints }),
+              error: () => undefined,
+            }),
+          ),
+        ),
+      ),
+    ),
     save: rxMethod<ProgressSubmission>(
       pipe(
         exhaustMap(({ name, onSaved, ...body }) => {
@@ -201,7 +218,7 @@ export const MonthlyProgressStore = signalStore(
                   patchState(store, {
                     checkpoints: [checkpoint, ...store.checkpoints().filter((entry) => entry.id !== checkpoint.id)],
                   });
-                  snackBar.open(`${name} progress saved.`, undefined, { duration: 4000 });
+                  snackBar.open(`${name} note saved.`);
                   onSaved();
                 },
                 error: () =>

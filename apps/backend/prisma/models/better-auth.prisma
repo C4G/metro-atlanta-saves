@@ -21,15 +21,15 @@ model Account {
 }
 
 model Session {
-  id        String   @id @default(uuid())
-  expiresAt DateTime
-  token     String   @unique
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now())
-  ipAddress String?
-  userAgent String?
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                      String   @id @default(uuid())
+  expiresAt               DateTime
+  token                   String   @unique
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @default(now())
+  ipAddress               String?
+  userAgent               String?
+  userId                  String
+  user                    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   impersonatedBy          String?
   impersonationReturnPath String?
 

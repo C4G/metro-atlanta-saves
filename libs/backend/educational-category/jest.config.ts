@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-educational-category',
   preset: '../../../jest.preset.js',

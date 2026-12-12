@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'images',
   preset: '../../../jest.preset.js',

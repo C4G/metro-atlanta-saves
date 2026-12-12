@@ -50,16 +50,24 @@ describe('Program pages shell', () => {
     expect(nav.program()).toEqual({ id: 'program-1', name: 'Pilot' });
   });
 
-  it('shows only the open page until the arrow slides out the other two', async () => {
+  it('shows every page by default and remembers when the arrow hides them', async () => {
+    localStorage.clear();
     const { fixture, tabs, toggle } = await setup(false, '/program-profiles/program-1/insights');
-    expect(tabs()).toEqual(['insights My insights']);
-    expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+    expect(tabs()).toEqual([
+      'trending_up My progress',
+      'folder_open Materials',
+      'groups Participants',
+      'insights My insights',
+    ]);
+    expect(toggle()?.getAttribute('aria-label')).toBe('Hide other program pages');
 
     toggle()?.click();
     fixture.detectChanges();
 
-    expect(tabs()).toEqual(['trending_up My progress', 'groups Participants', 'insights My insights']);
-    expect(toggle()?.getAttribute('aria-label')).toBe('Hide other program pages');
+    expect(tabs()).toEqual(['insights My insights']);
+    expect(toggle()?.getAttribute('aria-expanded')).toBe('false');
+    expect(localStorage.getItem('mas-program-tabs-collapsed')).toBe('true');
+    localStorage.clear();
   });
 
   it('gives staff the roster tab without an arrow', async () => {

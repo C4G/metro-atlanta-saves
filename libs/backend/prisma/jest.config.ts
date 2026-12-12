@@ -1,4 +1,3 @@
-/* eslint-disable */
 module.exports = {
   displayName: 'backend-prisma',
   preset: '../../../jest.preset.js',

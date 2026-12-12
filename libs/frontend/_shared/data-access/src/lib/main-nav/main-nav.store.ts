@@ -18,7 +18,9 @@ export type MainSection = {
     | 'participants'
     | 'review'
     | 'staff-insights'
-    | 'manage';
+    | 'manage'
+    | 'materials'
+    | 'staff-materials';
   label: string;
   icon: string;
   link: string | null;
@@ -74,6 +76,7 @@ export const staffWorkspacePagesFor = (programId: string): MainSection[] => {
     { key: 'review', label: 'Tasks review', icon: 'table_chart', link: `${base}/progress`, exact: false },
     { key: 'staff-insights', label: 'Insights', icon: 'insights', link: `${base}/insights`, exact: false },
     { key: 'manage', label: 'Manage program', icon: 'tune', link: `${base}/manage`, exact: false },
+    { key: 'staff-materials', label: 'Materials', icon: 'folder_open', link: `${base}/materials`, exact: false },
   ];
 };
 
@@ -90,6 +93,7 @@ export const programPagesFor = (programId: string, isStaff: boolean): MainSectio
   return [
     { key: 'progress', label: 'My progress', icon: 'trending_up', link: `${base}/progress`, exact: false },
     { key: 'program-insights', label: 'My insights', icon: 'insights', link: `${base}/insights`, exact: false },
+    { key: 'materials', label: 'Materials', icon: 'folder_open', link: `${base}/materials`, exact: false },
     participants,
   ];
 };
@@ -175,7 +179,7 @@ export const MainNavStore = signalStore(
     const dockItems = computed<MainSection[]>(() =>
       programPages().length > 1
         ? programPages().map((page) => ({ ...page, label: DOCK_LABELS[page.key] ?? page.label }))
-        : sections(),
+        : [],
     );
     const currentSection = computed<MainSection | null>(() => sectionForUrl(sections(), url()));
     return {

@@ -27,9 +27,21 @@ model User {
   sessions                Session[]
   accounts                Account[]
   verifiedRequirements    RequirementCompletion[] @relation("RequirementVerifier")
+  confirmedSavings        Checkpoint[]            @relation("SavingsConfirmer")
   completedRequirements   RequirementCompletion[] @relation("RequirementCompleter")
   payments                ParticipantPayment[]    @relation("PaymentRecipient")
   recordedPayments        ParticipantPayment[]    @relation("PaymentRecorder")
+  editedTemplates         ProgramTemplate[]       @relation("TemplateEditor")
+  workshopAttendance      WorkshopAttendance[]    @relation("WorkshopAttendee")
+  checkins                ParticipantCheckin[]    @relation("CheckinParticipant")
+  writtenCheckins         ParticipantCheckin[]    @relation("CheckinAuthor")
+  createdMaterials        ProgramMaterial[]       @relation("MaterialAuthor")
+  materialViews           MaterialView[]          @relation("MaterialViewer")
+  sentProgramEmails       ProgramEmail[]          @relation("EmailSender")
+  receivedProgramEmails   ProgramEmailRecipient[] @relation("EmailRecipient")
+  checkpoints             Checkpoint[]            @relation("UserCheckpoints")
+  requirementCompletions  RequirementCompletion[] @relation("CompletionOwner")
+  formerPrograms          FormerParticipant[]
 
   @@map("users")
 }

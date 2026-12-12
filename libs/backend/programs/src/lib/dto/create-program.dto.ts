@@ -1,12 +1,23 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CheckpointName } from '@mas/prisma-client';
+import { Type } from 'class-transformer';
+import { MonthDatesDto } from './month-dates.dto';
+import { ProgramSetupDto } from './program-setup.dto';
+import { MAX_PROGRAM_MONTHS } from './save-monthly-plan.dto';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsInt,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
+  Max,
+  MaxLength,
+  Min,
   registerDecorator,
+  ValidateNested,
   ValidationArguments,
   ValidationOptions,
 } from 'class-validator';
@@ -43,13 +54,14 @@ export class CreateProgramDto {
   name!: string;
 
   @IsString()
-  @IsNotEmpty()
-  @ApiProperty({
+  @IsOptional()
+  @ApiPropertyOptional({
     type: String,
+    nullable: true,
     example: 'Program description',
     description: 'The description of the program',
   })
-  description!: string;
+  description?: string | null;
 
   @IsString()
   @IsNotEmpty()
@@ -88,6 +100,18 @@ export class CreateProgramDto {
   })
   checkpointNames?: CheckpointName[];
 
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1)
+  @Max(9999999)
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    example: 1000,
+    description: 'How much a participant must save to receive the end-of-program payout',
+  })
+  savingsGoal?: number | null;
+
   @IsBoolean()
   @IsOptional()
   @ApiPropertyOptional({
@@ -96,4 +120,43 @@ export class CreateProgramDto {
     description: 'Whether this program is a template that can be cloned',
   })
   isTemplate?: boolean;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ProgramSetupDto)
+  @ApiPropertyOptional({ type: ProgramSetupDto, description: 'What the program tracks; admins only' })
+  setup?: ProgramSetupDto;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(24)
+  @IsString({ each: true })
+  @MaxLength(80, { each: true })
+  @ApiPropertyOptional({ type: [String], example: ['Orientation', 'Budgeting'] })
+  workshops?: string[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(MAX_PROGRAM_MONTHS)
+  @ApiPropertyOptional({ type: Number, example: 6, description: 'How many months the program runs' })
+  months?: number;
+
+  @IsOptional()
+  @IsString()
+  @ApiPropertyOptional({ type: String, description: 'Start from this template' })
+  templateId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_PROGRAM_MONTHS)
+  @ValidateNested({ each: true })
+  @Type(() => MonthDatesDto)
+  @ApiPropertyOptional({
+    type: MonthDatesDto,
+    isArray: true,
+    nullable: true,
+    description: 'Dates for each program month. Leave out to use automatic month dates.',
+  })
+  monthDates?: MonthDatesDto[] | null;
 }

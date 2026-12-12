@@ -29,31 +29,49 @@ describe('UsersOnProgramsService requirement actions', () => {
   const createCheckpoints = jest.fn();
   const removeLegacyStatus = jest.fn();
   const findManyPrograms = jest.fn();
+  const findCompletions = jest.fn();
+  const createCompletions = jest.fn();
+  const findCheckpoints = jest.fn();
+  const findFormer = jest.fn();
+  const upsertFormer = jest.fn();
+  const deleteFormer = jest.fn();
+  const deleteUserOnProgram = jest.fn();
 
   let service: UsersOnProgramsService;
 
   beforeEach(() => {
     jest.resetAllMocks();
     removeLegacyStatus.mockResolvedValue(1);
+    findCompletions.mockResolvedValue([]);
+    findCheckpoints.mockResolvedValue([]);
+    createCompletions.mockResolvedValue({ count: 0 });
     service = new UsersOnProgramsService(
       {
         usersOnPrograms: {
           findUnique: findEnrollment,
           findMany: findManyUsersOnPrograms,
           create: createUserOnProgram,
+          delete: deleteUserOnProgram,
         },
+        formerParticipant: { findUnique: findFormer, upsert: upsertFormer, delete: deleteFormer },
         program: { findMany: findManyPrograms },
         requirement: { findUnique: findRequirement },
-        requirementCompletion: { upsert: upsertCompletion, deleteMany: deleteCompletions },
+        requirementCompletion: {
+          upsert: upsertCompletion,
+          deleteMany: deleteCompletions,
+          findMany: findCompletions,
+          createMany: createCompletions,
+        },
         user: { findFirst: userFindFirst },
         alliesOnPrograms: { findUnique: findAllyOnProgram },
         checkpointName: { findMany: findCheckpointNames },
-        checkpoint: { createMany: createCheckpoints },
+        checkpoint: { createMany: createCheckpoints, findMany: findCheckpoints },
         $executeRaw: removeLegacyStatus,
         $transaction: jest.fn((operations) => Promise.all(operations)),
       } as any,
       { getTotalAmountSaved } as any,
       { reconcileUserProgram } as any,
+      {} as any,
     );
   });
 
@@ -166,9 +184,13 @@ describe('UsersOnProgramsService requirement actions', () => {
         userId: 'learner-1',
         programId: 'program-1',
         requirementStatus: ['legacy-requirement', 'shared-requirement'],
-        requirementCompletions: [{ requirementId: 'action-requirement' }, { requirementId: 'shared-requirement' }],
         user: { firstName: 'Learner', lastName: 'One' },
       },
+    ]);
+    findCompletions.mockResolvedValue([
+      { userId: 'learner-1', requirementId: 'action-requirement' },
+      { userId: 'learner-1', requirementId: 'shared-requirement' },
+      { userId: 'learner-2', requirementId: 'other-requirement' },
     ]);
     getTotalAmountSaved.mockResolvedValue({ 'learner-1': 250 });
 
@@ -189,10 +211,10 @@ describe('UsersOnProgramsService requirement actions', () => {
             { id: 'requirement-1', name: 'Create a budget', dueAt, actionInstructions: 'Upload your budget.' },
           ],
         },
-        requirementCompletions: [{ requirementId: 'requirement-1' }],
         requirementStatus: [],
       },
     ]);
+    findCompletions.mockResolvedValue([{ programId: 'program-1', requirementId: 'requirement-1' }]);
 
     await expect(service.getParticipantRequirements('learner-1')).resolves.toEqual([
       {
@@ -274,5 +296,81 @@ describe('UsersOnProgramsService requirement actions', () => {
     await service.addUsersOnPrograms({ userId: 'learner-1', programId: 'program-1' } as any);
 
     expect(reconcileUserProgram).toHaveBeenCalledWith('program-1', 'learner-1');
+  });
+
+  it('brings back kept monthly updates and tasks when someone is added again', async () => {
+    userFindFirst.mockResolvedValue({ id: 'learner-1' });
+    findAllyOnProgram.mockResolvedValue(null);
+    findEnrollment.mockResolvedValue(null);
+    createUserOnProgram.mockResolvedValue({
+      userId: 'learner-1',
+      programId: 'program-1',
+      user: { email: 'learner@example.com', firstName: 'Sam', lastName: 'Learner' },
+    });
+    findCheckpointNames.mockResolvedValue([{ name: 'Month 1' }, { name: 'Month 2' }]);
+    findCheckpoints.mockResolvedValue([{ name: 'Month 1' }]);
+    findCompletions.mockResolvedValue([{ requirementId: 'task-1' }]);
+    createCheckpoints.mockResolvedValue({ count: 1 });
+
+    const result = await service.addUsersOnPrograms({ userId: 'learner-1', programId: 'program-1' } as any);
+
+    expect(createCheckpoints).toHaveBeenCalledWith({
+      data: [{ userId: 'learner-1', programId: 'program-1', name: 'Month 2' }],
+    });
+    expect(result.requirementStatus).toEqual(['task-1']);
+  });
+
+  it('keeps enrollment details when someone is removed', async () => {
+    findEnrollment.mockResolvedValue({
+      userId: 'learner-1',
+      programId: 'program-1',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      jobTitle: 'Cashier',
+      annualIncome: 32000,
+    });
+    deleteUserOnProgram.mockResolvedValue({ userId: 'learner-1', user: { firstName: 'Sam', lastName: 'Learner' } });
+
+    await service.deleteUsersOnPrograms('learner-1', 'program-1');
+
+    const details = expect.objectContaining({ jobTitle: 'Cashier', annualIncome: 32000, birthdate: null });
+    expect(upsertFormer).toHaveBeenCalledWith({
+      where: { userId_programId: { userId: 'learner-1', programId: 'program-1' } },
+      create: { userId: 'learner-1', programId: 'program-1', details },
+      update: { details, removedAt: expect.any(Date) },
+    });
+  });
+
+  it('brings back enrollment details when someone is added again', async () => {
+    userFindFirst.mockResolvedValue({ id: 'learner-1' });
+    findAllyOnProgram.mockResolvedValue(null);
+    findEnrollment.mockResolvedValue(null);
+    findFormer.mockResolvedValue({
+      details: { jobTitle: 'Cashier', placeOfEmployment: 'Kroger', annualIncome: 32000, birthdate: null },
+    });
+    createUserOnProgram.mockResolvedValue({
+      userId: 'learner-1',
+      programId: 'program-1',
+      user: { email: 'learner@example.com', firstName: 'Sam', lastName: 'Learner' },
+    });
+    findCheckpointNames.mockResolvedValue([]);
+    createCheckpoints.mockResolvedValue({ count: 0 });
+
+    await service.addUsersOnPrograms({ userId: 'learner-1', programId: 'program-1', placeOfEmployment: 'Home Depot' });
+
+    expect(createUserOnProgram).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: {
+          jobTitle: 'Cashier',
+          placeOfEmployment: 'Home Depot',
+          annualIncome: 32000,
+          userId: 'learner-1',
+          programId: 'program-1',
+        },
+      }),
+    );
+    expect(deleteFormer).toHaveBeenCalledWith({
+      where: { userId_programId: { userId: 'learner-1', programId: 'program-1' } },
+    });
   });
 });

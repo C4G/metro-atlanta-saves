@@ -9,10 +9,7 @@ import { type Checkpoint } from '@mas/prisma-client/browser';
 import { MatDialog } from '@angular/material/dialog';
 import { formatCurrency } from '@angular/common';
 
-type AddCheckpoint = Omit<
-  Checkpoint,
-  'id' | 'userId' | 'createdAt' | 'updatedAt' | 'programId' | 'imageId' | 'imageVerified'
->;
+type AddCheckpoint = Pick<Checkpoint, 'name' | 'creditScore' | 'application'> & Partial<Pick<Checkpoint, 'savedMoney'>>;
 
 type CheckpointState = {
   programId: string | null;
@@ -164,74 +161,6 @@ export const CheckpointsStore = signalStore(
                   panelClass: 'error',
                   duration: 5000,
                 });
-              },
-            }),
-          ),
-        ),
-      ),
-    ),
-    approveCheckpoint: rxMethod<{ id: string; cb?: () => void }>(
-      pipe(
-        switchMap(({ id, cb }) =>
-          http.post<Checkpoint>(`${BASE_URL}/${id}/approve`, {}).pipe(
-            tapResponse({
-              next: (checkpoint) => {
-                patchState(store, (state) => ({
-                  ...state,
-                  checkpoints: state.checkpoints.map((p) =>
-                    p.id === checkpoint.id ? { ...p, imageVerified: true } : p,
-                  ),
-                }));
-                dialogRef.closeAll();
-                snackBar.open(`${checkpoint.name} image verification has been updated!`, undefined, {
-                  panelClass: 'success',
-                  duration: 5000,
-                });
-                cb?.();
-              },
-              error: (resp: HttpErrorResponse) => {
-                snackBar.open(
-                  resp.error.message[0] || `There was an error updating the verification of the image!`,
-                  undefined,
-                  {
-                    panelClass: 'error',
-                    duration: 5000,
-                  },
-                );
-              },
-            }),
-          ),
-        ),
-      ),
-    ),
-    rejectCheckpoint: rxMethod<{ id: string; cb?: () => void }>(
-      pipe(
-        switchMap(({ id, cb }) =>
-          http.post<Checkpoint>(`${BASE_URL}/${id}/reject`, {}).pipe(
-            tapResponse({
-              next: (checkpoint) => {
-                patchState(store, (state) => ({
-                  ...state,
-                  checkpoints: state.checkpoints.map((p) =>
-                    p.id === checkpoint.id ? { ...p, imageVerified: false } : p,
-                  ),
-                }));
-                dialogRef.closeAll();
-                snackBar.open(`${checkpoint.name} image verification has been updated!`, undefined, {
-                  panelClass: 'success',
-                  duration: 5000,
-                });
-                cb?.();
-              },
-              error: (resp: HttpErrorResponse) => {
-                snackBar.open(
-                  resp.error.message[0] || `There was an error updating the verification of the image!`,
-                  undefined,
-                  {
-                    panelClass: 'error',
-                    duration: 5000,
-                  },
-                );
               },
             }),
           ),
