@@ -1,4 +1,5 @@
 export * from './decorator';
+export * from './authenticated-request';
 export * from './edit-file-name';
 export * from './format-currency';
 export * from './guard';

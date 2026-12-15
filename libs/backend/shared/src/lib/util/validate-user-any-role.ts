@@ -1,4 +1,4 @@
-import { UserFull } from '@mas/models';
+import type { AuthenticatedRequest } from './authenticated-request';
 
-export const validateUserAnyRole = (req: Request & { user: UserFull }, id: string) =>
+export const validateUserAnyRole = (req: AuthenticatedRequest, id: string) =>
   req.user.role !== 'Administrator' && req.user.partnerId !== id;

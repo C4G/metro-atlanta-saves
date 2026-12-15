@@ -26,6 +26,11 @@ type BoardInfo = {
 export class DiscussionBoardService {
   constructor(private readonly prisma: PrismaService) {}
 
+  private async isGlobalStaff(userId: string): Promise<boolean> {
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { role: true } });
+    return user?.role === 'Administrator' || user?.role === 'Partner_Staff';
+  }
+
   async createBoard(userId: string, dto: CreateDiscussionBoardDto): Promise<BoardInfo> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -102,19 +107,24 @@ export class DiscussionBoardService {
       throw new NotFoundException('User not found');
     }
 
+    const isGlobalStaff = user.role === 'Administrator' || user.role === 'Partner_Staff';
     const boards = await this.prisma.discussionBoard.findMany({
-      where: {
-        OR: [
-          { createdById: userId },
-          {
-            members: {
-              some: {
-                userId,
-              },
+      ...(isGlobalStaff
+        ? {}
+        : {
+            where: {
+              OR: [
+                { createdById: userId },
+                {
+                  members: {
+                    some: {
+                      userId,
+                    },
+                  },
+                },
+              ],
             },
-          },
-        ],
-      },
+          }),
       include: {
         createdBy: {
           select: {
@@ -210,8 +220,7 @@ export class DiscussionBoardService {
 
     const isCreator = board.createdById === userId;
     const isMember = board.members.some((m: any) => m.userId === userId);
-    const userRole = (await this.prisma.user.findUnique({ where: { id: userId } }))?.role;
-    const isAdmin = userRole === 'Administrator' || userRole === 'Partner_Staff';
+    const isAdmin = await this.isGlobalStaff(userId);
 
     if (!isCreator && !isMember && !isAdmin) {
       throw new ForbiddenException('You do not have access to this board');
@@ -504,5 +513,36 @@ export class DiscussionBoardService {
     });
 
     return users;
+  }
+
+  async canAccessBoard(userId: string, boardId: string): Promise<boolean> {
+    const board = await this.prisma.discussionBoard.findUnique({
+      where: { id: boardId },
+      select: { createdById: true },
+    });
+    if (!board) throw new NotFoundException('Discussion board not found');
+    if (board.createdById === userId || (await this.isGlobalStaff(userId))) return true;
+
+    return Boolean(
+      await this.prisma.discussionBoardMember.findUnique({
+        where: { boardId_userId: { boardId, userId } },
+        select: { id: true },
+      }),
+    );
+  }
+
+  async canManageBoard(userId: string, boardId: string): Promise<boolean> {
+    const board = await this.prisma.discussionBoard.findUnique({
+      where: { id: boardId },
+      select: { createdById: true },
+    });
+    if (!board) throw new NotFoundException('Discussion board not found');
+    if (board.createdById === userId || (await this.isGlobalStaff(userId))) return true;
+
+    const member = await this.prisma.discussionBoardMember.findUnique({
+      where: { boardId_userId: { boardId, userId } },
+      select: { isAdmin: true },
+    });
+    return member?.isAdmin === true;
   }
 }

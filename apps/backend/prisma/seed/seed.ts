@@ -8,6 +8,7 @@ import {
   seedCohorts,
   seedContentsOnCategories,
   seedDescription,
+  seedDiscussionBoard,
   seedDiscussionTags,
   seedEducationalCategory,
   seedEducationalContent,
@@ -66,6 +67,7 @@ async function main() {
   await seedPilotProgress(prisma);
   await seedWhatWeAre(prisma);
   await seedUpcomingProgram(prisma);
+  await seedDiscussionBoard(prisma);
 }
 
 main()

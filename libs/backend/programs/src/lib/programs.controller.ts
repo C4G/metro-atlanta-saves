@@ -17,6 +17,7 @@ import { ProgramsService } from './programs.service';
 import { CreateProgramDto } from './dto/create-program.dto';
 import { UpdateProgramDto } from './dto/update-program.dto';
 import {
+  AuthenticatedRequest,
   isUserAdmin,
   isUserParterStaff,
   ManagedSessionGuard,
@@ -25,7 +26,6 @@ import {
   validateUserAnyRole,
   validateUserIsAdminOrStaff,
 } from '@mas/backend-shared';
-import { UserFull } from '@mas/models';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { EnrollDto } from './dto/enroll.dto';
 import { SetProgramActiveDto } from './dto/set-program-active.dto';
@@ -44,11 +44,7 @@ export class ProgramsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   @Post('partner/:id')
-  create(
-    @Req() request: Request & { user: UserFull },
-    @Param('id') id: string,
-    @Body() createProgramDto: CreateProgramDto,
-  ) {
+  create(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() createProgramDto: CreateProgramDto) {
     if (request.user.role === 'Administrator') return this.programsService.create(id, createProgramDto);
     if (validateUserAnyRole(request, id)) {
       throw new UnauthorizedException(['You can only create programs for your partner.']);
@@ -84,7 +80,7 @@ export class ProgramsController {
   @Get(':id/enrollments')
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
-  async getEnrollments(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async getEnrollments(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const partnerId = await this.programsService.getPartnerId(id);
     if (validateUserAnyRole(request, partnerId)) {
       throw new UnauthorizedException(['You can only check enrollments for your partner']);
@@ -96,7 +92,7 @@ export class ProgramsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   async approveEnrollment(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Param('enrollmentId') enrollmentId: string,
   ) {
@@ -111,7 +107,7 @@ export class ProgramsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   async rejectEnrollment(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Param('enrollmentId') enrollmentId: string,
   ) {
@@ -131,7 +127,7 @@ export class ProgramsController {
   @Roles('Administrator', 'Partner_Staff')
   @Get('partner/:id')
   async findAllForPartner(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Query('search') search?: string,
   ) {
@@ -142,7 +138,7 @@ export class ProgramsController {
   }
 
   @Get(':id')
-  async findOne(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async findOne(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const program = await this.programsService.findOne(id);
     const userInProgram = await this.programsService.isUserInProgram(request.user.id, id);
     if (!validateUserIsAdminOrStaff(request) && !userInProgram) {
@@ -152,7 +148,7 @@ export class ProgramsController {
   }
 
   @Get('/user/programs')
-  async findProgramsForUser(@Req() request: Request & { user: UserFull }) {
+  async findProgramsForUser(@Req() request: AuthenticatedRequest) {
     if (isUserAdmin(request)) {
       return await this.programsService.findAll();
     }
@@ -166,7 +162,7 @@ export class ProgramsController {
   @Roles('Administrator', 'Partner_Staff')
   @Patch(':id')
   async update(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() updateProgramDto: UpdateProgramDto,
   ) {
@@ -184,7 +180,7 @@ export class ProgramsController {
   @Roles('Administrator', 'Partner_Staff')
   @Put(':id/active')
   async setActive(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() { active }: SetProgramActiveDto,
   ) {
@@ -199,7 +195,7 @@ export class ProgramsController {
   @Roles('Administrator', 'Partner_Staff')
   @Put(':id/monthly-plan')
   async saveMonthlyPlan(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: SaveMonthlyPlanDto,
   ) {
@@ -213,7 +209,7 @@ export class ProgramsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   @Get(':id/frequent-tasks')
-  async getFrequentTasks(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async getFrequentTasks(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     await this.assertPartnerStaff(request, id);
     return this.programsService.getFrequentTasks(id);
   }
@@ -222,7 +218,7 @@ export class ProgramsController {
   @Roles('Administrator', 'Partner_Staff')
   @Post(':id/frequent-tasks')
   async addFrequentTask(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() body: SaveFrequentTaskDto,
   ) {
@@ -234,7 +230,7 @@ export class ProgramsController {
   @Roles('Administrator', 'Partner_Staff')
   @Delete(':id/frequent-tasks/:taskId')
   async removeFrequentTask(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Param('taskId') taskId: string,
   ) {
@@ -242,7 +238,7 @@ export class ProgramsController {
     return this.programsService.removeFrequentTask(id, taskId);
   }
 
-  private async assertPartnerStaff(request: Request & { user: UserFull }, programId: string) {
+  private async assertPartnerStaff(request: AuthenticatedRequest, programId: string) {
     const partnerId = await this.programsService.getPartnerId(programId);
     if (validateUserAnyRole(request, partnerId)) {
       throw new UnauthorizedException(['You can only manage frequently used tasks for your partner.']);
@@ -252,7 +248,7 @@ export class ProgramsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   @Delete(':id')
-  async remove(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async remove(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const program = await this.programsService.findOne(id);
     if (validateUserAnyRole(request, program.partnerId)) {
       throw new UnauthorizedException(['You can only remove programs for your associated partner']);
@@ -263,11 +259,7 @@ export class ProgramsController {
   @UseGuards(RoleGuard)
   @Roles('Administrator', 'Partner_Staff')
   @Post('clone/:id')
-  clone(
-    @Req() request: Request & { user: UserFull },
-    @Param('id') id: string,
-    @Body() cloneProgramData: CloneProgramDto,
-  ) {
+  clone(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() cloneProgramData: CloneProgramDto) {
     if (!validateUserIsAdminOrStaff(request)) {
       throw new UnauthorizedException(['You can only clone programs for your associated partner']);
     }

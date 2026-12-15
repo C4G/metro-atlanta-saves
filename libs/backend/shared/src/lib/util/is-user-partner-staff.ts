@@ -1,3 +1,3 @@
-import { UserFull } from '@mas/models';
+import type { AuthenticatedRequest } from './authenticated-request';
 
-export const isUserParterStaff = (req: Request & { user: UserFull }) => req.user.role === 'Partner_Staff';
+export const isUserParterStaff = (req: AuthenticatedRequest) => req.user.role === 'Partner_Staff';

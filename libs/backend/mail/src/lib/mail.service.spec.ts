@@ -75,7 +75,9 @@ describe('MailService', () => {
       subject: 'Your Pilot payout has been sent',
       html: expect.stringContaining('https://app.example.com/program-profiles/program-1/progress'),
     });
-    expect(send.mock.calls[0][0].html).toContain('<strong>$1,000.00</strong> payout for Pilot was sent on November 12, 2026');
+    expect(send.mock.calls[0][0].html).toContain(
+      '<strong>$1,000.00</strong> payout for Pilot was sent on November 12, 2026',
+    );
   });
 
   it('reminds a participant about an in-person session', async () => {

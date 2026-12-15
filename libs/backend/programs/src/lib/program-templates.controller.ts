@@ -1,11 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ManagedSessionGuard, RoleGuard, Roles } from '@mas/backend-shared';
-import { UserFull } from '@mas/models';
+import { AuthenticatedRequest, ManagedSessionGuard, RoleGuard, Roles } from '@mas/backend-shared';
 import { SaveTemplateDto, TemplateFromProgramDto } from './dto/program-setup.dto';
 import { ProgramTemplatesService } from './program-templates.service';
-
-type AuthedRequest = Request & { user: UserFull };
 
 @Controller('program-templates')
 @ApiBearerAuth()
@@ -28,14 +25,14 @@ export class ProgramTemplatesController {
 
   @Post()
   @Roles('Administrator')
-  create(@Req() request: AuthedRequest, @Body() body: SaveTemplateDto) {
+  create(@Req() request: AuthenticatedRequest, @Body() body: SaveTemplateDto) {
     return this.templates.create(body, request.user.id);
   }
 
   @Post('from-program/:programId')
   @Roles('Administrator')
   fromProgram(
-    @Req() request: AuthedRequest,
+    @Req() request: AuthenticatedRequest,
     @Param('programId') programId: string,
     @Body() body: TemplateFromProgramDto,
   ) {
@@ -44,13 +41,13 @@ export class ProgramTemplatesController {
 
   @Post(':id/duplicate')
   @Roles('Administrator')
-  duplicate(@Req() request: AuthedRequest, @Param('id') id: string) {
+  duplicate(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     return this.templates.duplicate(id, request.user.id);
   }
 
   @Patch(':id')
   @Roles('Administrator')
-  update(@Req() request: AuthedRequest, @Param('id') id: string, @Body() body: SaveTemplateDto) {
+  update(@Req() request: AuthenticatedRequest, @Param('id') id: string, @Body() body: SaveTemplateDto) {
     return this.templates.update(id, body, request.user.id);
   }
 

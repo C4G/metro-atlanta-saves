@@ -13,8 +13,7 @@ import {
 import { RequirementsService } from './requirements.service';
 import { CreateRequirementDto } from './dto/create-requirement.dto';
 import { UpdateRequirementDto } from './dto/update-requirement.dto';
-import { ManagedSessionGuard, RoleGuard, Roles, validateUserAnyRole } from '@mas/backend-shared';
-import { UserFull } from '@mas/models';
+import { AuthenticatedRequest, ManagedSessionGuard, RoleGuard, Roles, validateUserAnyRole } from '@mas/backend-shared';
 import { ProgramsService } from '@mas/backend-programs';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 
@@ -31,7 +30,7 @@ export class RequirementsController {
 
   @Post('program/:id')
   async create(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() createRequirementDto: CreateRequirementDto,
   ) {
@@ -49,7 +48,7 @@ export class RequirementsController {
   }
 
   @Get('program/:id')
-  async findAllForProgram(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async findAllForProgram(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const program = await this.programsService.findOne(id);
     if (validateUserAnyRole(request, program.partnerId)) {
       throw new UnauthorizedException(['You can only get requirements for your programs']);
@@ -58,7 +57,7 @@ export class RequirementsController {
   }
 
   @Get(':id')
-  async findOne(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async findOne(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const requirement = await this.requirementsService.findOne(id);
     const program = await this.programsService.findOne(requirement.programId);
     if (validateUserAnyRole(request, program.partnerId)) {
@@ -69,7 +68,7 @@ export class RequirementsController {
 
   @Patch(':id')
   async update(
-    @Req() request: Request & { user: UserFull },
+    @Req() request: AuthenticatedRequest,
     @Param('id') id: string,
     @Body() updateRequirementDto: UpdateRequirementDto,
   ) {
@@ -82,7 +81,7 @@ export class RequirementsController {
   }
 
   @Delete(':id')
-  async remove(@Req() request: Request & { user: UserFull }, @Param('id') id: string) {
+  async remove(@Req() request: AuthenticatedRequest, @Param('id') id: string) {
     const requirement = await this.requirementsService.findOne(id);
     const program = await this.programsService.findOne(requirement.programId);
     if (validateUserAnyRole(request, program.partnerId)) {

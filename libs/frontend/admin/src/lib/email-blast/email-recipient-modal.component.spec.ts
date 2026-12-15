@@ -28,7 +28,7 @@ describe('EmailRecipientModalComponent', () => {
         },
         {
           provide: DiscussionBoardsStore,
-          useValue: { boards: signal(boards), getAllBoards: jest.fn(() => of(boards)) },
+          useValue: { boards: signal(boards), getBoards: jest.fn(() => of(boards)) },
         },
         {
           provide: ProgramsStore,
